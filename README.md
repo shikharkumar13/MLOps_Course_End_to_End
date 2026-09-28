@@ -2,8 +2,6 @@
  
 A 13-part series on taking a machine learning model from a notebook to a real, monitored, automatically-deployed system. Built around one rule: **every command, every piece of code, and every tool version in these articles was actually run before it was written down.**
  
-Where a claim could go stale, it's noted honestly instead of glossed over: MLflow's storage backend recently switched defaults in a way most existing tutorials haven't caught up to, the Model Registry's classic "stages" API is deprecated in favor of aliases, and at least four real bugs (a wrong accuracy figure, a broken AIC/BIC calculation, a narrative sequencing error, a `list`-vs-`tuple` crash) were caught by actually re-running the code before publishing, not assumed correct on the first pass.
- 
 ---
  
 ## What is MLOps?
