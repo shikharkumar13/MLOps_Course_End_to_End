@@ -1,482 +1,1169 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Flask for ML deployment — just enough to serve your model</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flask for ML deployment: how your model API really works · MLOps series</title>
+<meta name="description" content="Article 5 served the heart disease model with a small Flask API, without stopping to explain it. This article goes back and explains every part: what a web request really is, how Flask answers it, how to test it automatically, and how to run it with Gunicorn, a server made for real use.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Atkinson+Hyperlegible+Next:ital,wght@0,200..800;1,200..800&family=Inter:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root{
-    --bg:#FDFDFB; --text:#1C1C1C; --text-muted:#6B6B6B;
-    --accent:#1B6B5C; --accent-soft:#E7F1EE;
-    --code-bg:#F5F5F3; --code-border:#E8E8E5; --border:#E5E5E2;
-    --amber:#9A6B2E; --amber-soft:#FAF3E8; --maxw:952px;
-  }
-  *{box-sizing:border-box;}
-  body{ margin:0; background:var(--bg); color:var(--text); font-family:'Lora', Georgia, serif; font-size:19px; line-height:1.75; -webkit-font-smoothing:antialiased; }
-  .wrap{ max-width:var(--maxw); margin:0 auto; padding:0 24px; }
-  h1,h2,h3,h4{ font-family:'Inter', -apple-system, sans-serif; color:var(--text); font-weight:650; line-height:1.3; letter-spacing:-0.01em; }
+:root{
+  --paper:#F3F8FC;--surface:#FFFFFF;--tint:#E8F2FB;
+  --ink:#0A1A2C;--ink-soft:#2A415B;--ink-faint:#5F7690;
+  --violet:#0B6FCC;--violet-deep:#0A4F9E;--violet-soft:#E2EFFB;
+  --pink:#3FA34D;--pink-text:#0A7466;--pink-soft:#E0F5F2;
+  --mint:#0FA3A3;--mint-text:#08787A;--mint-soft:#DDF4F4;
+  --sun:#FFB627;--sun-soft:#FFF4D9;
+  --orange:#E89B00;--orange-text:#9A6400;--orange-soft:#FFF0D1;
+  --red:#D64545;--red-soft:#FDECEC;
+  --sky:#013243;--sky-text:#013243;--sky-soft:#E1ECF0;
+  --line:#D6E4F0;--line-strong:#B9CFE3;
+  --code-bg:#0B1E33;--code-head:#08172A;--code-line:#17304D;--out-bg:#071425;
+  --r-s:8px;--r-m:14px;--r-l:22px;
+  --font-d:'Bricolage Grotesque','Arial Rounded MT Bold',sans-serif;
+  --font-b:'Atkinson Hyperlegible Next','Atkinson Hyperlegible',-apple-system,'Segoe UI',sans-serif;
+  --font-m:'JetBrains Mono','SFMono-Regular',Consolas,monospace;
+  --maxw:952px;
+}
+*,*::before,*::after{box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font-b);font-size:18.5px;font-weight:450;line-height:1.72;-webkit-font-smoothing:antialiased;}
+a{color:var(--violet-deep);text-decoration-color:rgba(11,111,204,.35);text-underline-offset:3px;text-decoration-thickness:2px;}
+a:hover{text-decoration-color:currentColor;}
+::selection{background:var(--pink);color:#fff;}
+:focus-visible{outline:3px solid var(--pink);outline-offset:2px;border-radius:4px;}
+.icon{width:1em;height:1em;display:inline-block;vertical-align:-.15em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
 
-  header.masthead{ padding:64px 0 8px; }
-  .kicker{ font-family:'Inter', sans-serif; font-size:13px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; color:var(--accent); margin-bottom:14px; }
-  h1.title{ font-size:34px; margin:0 0 14px; line-height:1.2; }
-  p.dek{ font-family:'Lora', serif; font-style:italic; font-size:20px; color:var(--text-muted); margin:0 0 28px; line-height:1.55; }
-  .meta-line{ font-family:'Inter', sans-serif; font-size:13.5px; color:var(--text-muted); padding-bottom:32px; border-bottom:1px solid var(--border); margin-bottom:40px; }
+.shell{max-width:1060px;margin:0 auto;padding:0 clamp(16px,4vw,44px);}
+.hero-shell{max-width:1360px;margin:0 auto;padding:0 clamp(12px,2.5vw,28px);}
 
-  article{ padding-bottom:60px; }
-  article p{ margin:0 0 22px; }
-  h2{ font-size:25px; margin:52px 0 18px; }
-  h3{ font-size:19px; margin:32px 0 12px; color:var(--text); }
-  h2 small{ display:block; font-family:'JetBrains Mono', monospace; font-weight:500; font-size:12px; color:var(--accent); letter-spacing:0.08em; margin-bottom:8px; text-transform:uppercase; }
+/* ---------- Hero ---------- */
+.hero{position:relative;margin:clamp(16px,2.5vw,28px) 0 clamp(36px,5vw,56px);padding:clamp(36px,5.5vw,68px) clamp(22px,5vw,76px);background:var(--violet);color:#fff;border-radius:var(--r-l);overflow:hidden;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(28px,4vw,52px);align-items:center;}
+.hero::before{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:var(--violet-deep);right:-120px;top:-160px;}
+.hero::after{content:"";position:absolute;width:180px;height:180px;border-radius:50%;background:var(--pink);left:-70px;bottom:-90px;opacity:.9;}
+.hero-copy,.hero-art{position:relative;z-index:1;}
+.hero-eyebrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-weight:600;font-size:.95rem;color:rgba(255,255,255,.86);margin-bottom:20px;}
+.hero-eyebrow .badge{background:var(--sun);color:var(--ink);font-family:var(--font-d);font-weight:800;padding:4px 13px;border-radius:999px;font-size:.92rem;}
+h1.title{font-family:var(--font-d);font-weight:800;font-size:clamp(2.2rem,4.6vw,3.8rem);line-height:1.03;letter-spacing:-.025em;margin:0 0 20px;max-width:20ch;color:#fff;}
+.hero-sub{font-size:clamp(1.02rem,1.5vw,1.16rem);color:rgba(255,255,255,.95);max-width:62ch;margin:0 0 24px;}
+.hero-chips{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:24px;}
+.chip{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.13);border:1.5px solid rgba(255,255,255,.28);padding:7px 14px 7px 10px;border-radius:999px;font-size:.88rem;font-weight:600;color:#fff;}
+.chip .icon{width:1.15em;height:1.15em;}
+.chip:nth-child(1) .icon{color:var(--sun);}
+.chip:nth-child(2) .icon{color:#7FF0D2;}
+.chip:nth-child(3) .icon{color:#C5F27A;}
+.chip:nth-child(4) .icon{color:#9FD6FF;}
+.hero-links{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.92rem;color:rgba(255,255,255,.85);}
+.hero-links a{color:#fff;font-weight:700;text-decoration-color:rgba(255,255,255,.45);}
+.hero-links span{display:flex;gap:6px;align-items:center;}
 
-  a{ color:var(--accent); }
+.hero-art{display:flex;flex-direction:column;align-items:center;}
+.blueprint{width:min(300px,100%);border:2.5px dashed rgba(255,255,255,.75);border-radius:var(--r-m);padding:14px 16px 14px;font-family:var(--font-m);font-size:.8rem;color:#fff;background:rgba(255,255,255,.06);}
+.bp-title{font-weight:700;margin-bottom:10px;}
+.bp-title .kw{color:#C5F27A;}
+.bp-title .cn{color:var(--sun);}
+.commits{display:flex;align-items:center;justify-content:center;gap:0;}
+.commits i{width:26px;height:26px;border-radius:50%;background:#fff;color:var(--violet-deep);font-style:normal;font-weight:700;display:grid;place-items:center;font-size:.72rem;}
+.commits b{width:22px;height:2.5px;background:rgba(255,255,255,.8);display:block;}
+.fan{width:min(370px,100%);height:44px;display:block;}
+.fan path{stroke:rgba(255,255,255,.7);stroke-width:2;fill:none;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;}
+.objs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:min(400px,100%);}
+.obj{border-radius:12px;padding:10px 10px 9px;font-family:var(--font-m);font-size:.72rem;line-height:1.5;color:var(--ink);box-shadow:0 6px 0 rgba(14,34,56,.28);animation:stamp .5s cubic-bezier(.3,1.5,.6,1) both;text-align:center;}
+.obj b{display:block;font-family:var(--font-d);font-size:1rem;font-weight:800;margin-bottom:3px;}
+.obj span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.o1{background:var(--sun);transform:rotate(-4deg);animation-delay:.25s;}
+.o2{background:#7FF0D2;transform:rotate(2deg);animation-delay:.45s;}
+.o3{background:#C5F27A;transform:rotate(-1.5deg);animation-delay:.65s;}
+@keyframes stamp{from{opacity:0;translate:0 -26px;scale:.85;}to{opacity:1;translate:0 0;scale:1;}}
+.art-cap{margin:18px 0 0;font-family:var(--font-d);font-weight:700;font-size:.95rem;color:rgba(255,255,255,.9);text-align:center;}
 
-  code{ font-family:'JetBrains Mono', monospace; font-size:0.82em; background:var(--code-bg); border:1px solid var(--code-border); padding:0.1em 0.4em; border-radius:4px; color:#2B2B2B; }
-  pre{ background:var(--code-bg); border:1px solid var(--code-border); border-radius:8px; padding:16px 20px; overflow-x:auto; margin:0 0 20px; }
-  pre code{ background:none; border:none; padding:0; font-size:14px; line-height:1.6; color:#2B2B2B; white-space:pre; }
-  pre.output{ background:#F0F2F1; border-color:#DEE3E0; }
-  pre.output code{ color:#3A4441; }
-  .c{ color:#8A8F98; }
-  .out-label{ font-family:'Inter', sans-serif; font-size:12px; font-weight:600; color:var(--text-muted); letter-spacing:0.04em; text-transform:uppercase; margin:0 0 6px; }
+/* ---------- Article (single column, no sidebar) ---------- */
+.article{max-width:var(--maxw);margin:0 auto;padding-bottom:40px;}
+.article h2{--acc:var(--violet);font-family:var(--font-d);font-weight:800;font-size:clamp(1.5rem,2.6vw,1.95rem);line-height:1.15;letter-spacing:-.015em;margin:64px 0 18px;scroll-margin-top:24px;display:flex;align-items:center;gap:14px;}
+.article h2 .h-icon{width:2.6rem;height:2.6rem;flex:none;display:grid;place-items:center;background:var(--acc);color:#fff;border-radius:12px;transform:rotate(-4deg);box-shadow:0 4px 0 rgba(14,34,56,.18);}
+.article h2 .h-icon .icon{width:1.35rem;height:1.35rem;stroke-width:2;}
+.article h3{font-family:var(--font-d);font-weight:700;font-size:1.22rem;margin:34px 0 10px;scroll-margin-top:24px;color:var(--ink);}
+.article p{margin:0 0 17px;}
+.article p.lead{font-size:1.15rem;color:var(--ink-soft);}
+.article ul,.article ol{margin:0 0 20px;padding-left:1.35em;}
+.article li{margin-bottom:8px;padding-left:.2em;}
+.article ul li::marker{color:var(--pink);font-size:1.15em;}
+.article ol li::marker{color:var(--violet);font-family:var(--font-d);font-weight:800;}
+.article strong{font-weight:750;color:var(--ink);}
+.article mark.hl{color:inherit;font-weight:600;padding:.04em .22em;margin:0 -.04em;border-radius:.3em;-webkit-box-decoration-break:clone;box-decoration-break:clone;background:linear-gradient(100deg,rgba(255,213,79,0) 0,#FFE48C .5em,#FFE48C calc(100% - .5em),rgba(255,213,79,0) 100%);}
+.article blockquote mark.hl{background:linear-gradient(100deg,rgba(255,190,40,0) 0,#FFD45C .5em,#FFD45C calc(100% - .5em),rgba(255,190,40,0) 100%);}
+.article blockquote.warn mark.hl{background:linear-gradient(100deg,rgba(255,213,79,0) 0,#FFE48C .5em,#FFE48C calc(100% - .5em),rgba(255,213,79,0) 100%);}
+.article mark.hl code{background:rgba(255,255,255,.55);}
+.article mark.hl strong{font-weight:800;}
+.article hr{border:0;height:6px;width:110px;margin:52px auto;border-radius:6px;background:linear-gradient(90deg,var(--violet) 0 20%,var(--pink) 20% 40%,var(--mint) 40% 60%,var(--sun) 60% 80%,var(--sky) 80% 100%);}
+.article code{font-family:var(--font-m);font-size:.84em;background:var(--pink-soft);padding:.12em .4em;border-radius:6px;color:var(--pink-text);}
+.article blockquote{margin:22px 0;padding:16px 20px;border-left:5px solid var(--sun);background:var(--sun-soft);border-radius:0 var(--r-m) var(--r-m) 0;color:var(--ink);}
+.article blockquote.warn{border-left-color:var(--red);background:var(--red-soft);}
+.article blockquote p{margin:0 0 10px;color:inherit;}
+.article blockquote > :last-child{margin-bottom:0;}
+.article blockquote .code-card,.article blockquote .output-card{margin-top:10px;}
 
-  blockquote{ margin:22px 0; padding:16px 20px; background:var(--accent-soft); border-left:3px solid var(--accent); border-radius:0 6px 6px 0; font-size:17.5px; }
-  blockquote.warn{ background:var(--amber-soft); border-left-color:var(--amber); }
-  blockquote p{ margin:0 0 10px; } blockquote p:last-child{ margin-bottom:0; }
-  blockquote strong{ color:var(--text); }
+/* contents cards */
+.toc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:8px 0 24px;}
+.toc-card{--acc:var(--violet);display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;padding:12px 14px;background:var(--surface);border:2px solid var(--violet-soft);border-radius:var(--r-m);text-decoration:none;color:var(--ink);font-weight:600;font-size:.93rem;line-height:1.3;transition:transform .15s,border-color .15s,box-shadow .15s;}
+.toc-card:hover{transform:translateY(-2px);border-color:var(--acc);box-shadow:0 5px 0 var(--violet-soft);}
+.toc-card small{display:block;font-weight:700;font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:2px;}
+.tc-icon{width:2.1rem;height:2.1rem;display:grid;place-items:center;background:var(--acc);color:#fff;border-radius:10px;transform:rotate(-4deg);}
+.tc-icon .icon{width:1.1rem;height:1.1rem;stroke-width:2;}
 
-  ul, ol{ margin:0 0 22px; padding-left:24px; } li{ margin-bottom:8px; }
-  hr{ border:none; border-top:1px solid var(--border); margin:44px 0; }
+/* tables */
+.table-wrap{overflow-x:auto;margin:22px 0 28px;border-radius:var(--r-m);border:2px solid var(--violet-soft);background:var(--surface);}
+.article table{width:100%;border-collapse:collapse;font-size:.92rem;line-height:1.5;}
+.article thead th{background:var(--violet);color:#fff;font-family:var(--font-d);font-weight:700;text-align:left;padding:12px 16px;font-size:.92rem;}
+.article tbody td{font-weight:450;padding:11px 16px;border-bottom:1px solid var(--line);vertical-align:top;}
+.article tbody tr:last-child td{border-bottom:none;}
+.article tbody tr:nth-child(even){background:#F5F9FD;}
+.article table.terms td:first-child{font-weight:700;white-space:nowrap;}
+.article table.ref td code{white-space:nowrap;}
+.article table.ref td[colspan]{background:var(--tint);font-family:var(--font-d);color:var(--violet-deep);padding:9px 16px;}
+.article table.errors td code{overflow-wrap:anywhere;}
+.article table.errors td:first-child{min-width:230px;}
 
-  figure{ margin:32px 0; } figure svg{ width:100%; height:auto; display:block; }
-  figcaption{ font-family:'Inter', sans-serif; font-size:13px; color:var(--text-muted); text-align:center; margin-top:12px; }
+/* code */
+.code-card{margin:22px 0 26px;border-radius:var(--r-m);overflow:hidden;background:var(--code-bg);box-shadow:0 6px 0 var(--violet-soft);}
+.code-card .code-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 14px;background:var(--code-head);border-bottom:1px solid var(--code-line);}
+.code-card .dots{display:flex;gap:6px;}
+.code-card .dots span{width:10px;height:10px;border-radius:50%;display:block;}
+.code-card .dots span:nth-child(1){background:var(--pink);}
+.code-card .dots span:nth-child(2){background:var(--sun);}
+.code-card .dots span:nth-child(3){background:var(--mint);}
+.code-card .lang{font-family:var(--font-m);font-size:.72rem;color:#7E9CC0;margin-right:auto;margin-left:6px;}
+.code-card .copy-btn{font-family:var(--font-b);font-weight:600;font-size:.76rem;color:#DCEBFA;background:rgba(255,255,255,.06);border:1px solid #23456B;border-radius:7px;padding:4px 10px;cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .15s,border-color .15s;}
+.code-card .copy-btn:hover{background:var(--violet);border-color:var(--violet);color:#fff;}
+.code-card .copy-btn .icon{width:.95em;height:.95em;}
+.code-card pre{margin:0;padding:16px 20px;overflow-x:auto;font-size:.85rem;line-height:1.65;}
+.code-card code,.output-card code,.diagram-card code{font-family:var(--font-m);font-size:1em;line-height:inherit;background:none;padding:0;border-radius:0;white-space:pre;}
+.code-card code{color:#E6F1FF;}
+.code-card .c{color:#7F9CBB;font-style:italic;}
+.code-card .del,.output-card .del{color:#FF8A80;}
+.code-card .add,.output-card .add{color:#A6E36B;}
 
-  table{ width:100%; border-collapse:collapse; margin:0 0 24px; font-family:'Inter', sans-serif; font-size:14.5px; }
-  th{ text-align:left; background:var(--accent-soft); padding:8px 12px; font-weight:600; border-bottom:1px solid var(--border); }
-  td{ padding:8px 12px; border-bottom:1px solid var(--border); }
+.output-card{margin:-26px 0 26px;border-radius:0 0 var(--r-m) var(--r-m);overflow:hidden;background:var(--out-bg);border-top:2px dashed #23456B;box-shadow:0 6px 0 var(--violet-soft);position:relative;z-index:1;}
+.output-card.solo{margin:16px 0 26px;border-radius:var(--r-m);border-top:none;}
+.output-card::before{content:"What you will see";display:block;font-family:var(--font-b);font-weight:700;font-size:.74rem;color:#A6E36B;padding:9px 20px 0;}
+.output-card pre{margin:0;padding:4px 20px 16px;overflow-x:auto;font-size:.82rem;line-height:1.6;}
+.output-card code{color:#BFD6EE;}
+.output-card .c{color:#7F9CBB;}
 
-  .step-card{ margin:20px 0; padding:18px 20px; background:#fff; border:1px solid var(--border); border-radius:8px; }
-  .step-card .num{ font-family:'JetBrains Mono',monospace; font-weight:700; color:var(--accent); font-size:13px; text-transform:uppercase; letter-spacing:0.04em; }
-  .step-card p{ margin:8px 0 0; } .step-card p:first-of-type{ margin-top:10px; }
+.diagram-card{margin:22px 0 26px;border-radius:var(--r-m);overflow:hidden;position:relative;border:2.5px dashed var(--line-strong);background:var(--surface);}
+.diagram-card::before{content:"folder view";position:absolute;top:10px;right:14px;font-family:var(--font-b);font-weight:700;font-size:.74rem;color:var(--violet);}
+.diagram-card pre{margin:0;padding:26px 22px 20px;overflow-x:auto;line-height:1.45;font-size:.86rem;}
+.diagram-card code{color:var(--violet-deep);font-weight:500;}
+.diagram-card .c{color:var(--ink-faint);font-weight:400;}
 
-  sup.fn{ font-family:'Inter', sans-serif; font-size:12px; } sup.fn a{ color:var(--accent); text-decoration:none; }
+/* figures */
+.svg-diagram{margin:24px 0 28px;padding:22px 20px 18px;background:var(--surface);border:2px solid var(--violet-soft);border-radius:var(--r-m);overflow-x:auto;}
+.svg-diagram svg{width:100%;min-width:560px;height:auto;display:block;}
+.svg-diagram .cap{font-size:.88rem;font-weight:500;color:var(--ink-soft);text-align:center;margin-top:14px;}
+.svg-diagram .fig-no{display:inline-block;font-family:var(--font-d);font-weight:800;font-size:.78rem;color:#fff;background:var(--violet);padding:2px 9px;border-radius:999px;margin-right:6px;}
 
-  footer{ max-width:var(--maxw); margin:0 auto; padding:0 24px 64px; font-family:'Inter', sans-serif; font-size:14px; color:var(--text-muted); border-top:1px solid var(--border); padding-top:28px; }
-  footer p{ margin:0 0 10px; } footer a{ color:var(--accent); }
+/* step labels, command entries */
+.step{display:flex;width:fit-content;max-width:100%;align-items:flex-start;line-height:1.4;gap:8px;margin:30px 0 8px;padding:5px 14px 5px 12px;border-radius:999px;background:var(--violet-soft);color:var(--violet-deep);font-family:var(--font-d);font-weight:800;font-size:.95rem;}
+.step::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--violet);margin-top:.45em;}
+.command-entry{margin-top:38px;}
+.command-entry h3{display:inline-block;font-family:var(--font-m);font-size:1.02rem;font-weight:700;background:var(--code-bg);color:#E6F1FF;padding:6px 14px;border-radius:10px;box-shadow:0 4px 0 var(--violet-soft);margin:0 0 14px;}
+.label{font-family:var(--font-d);font-weight:700;color:var(--violet-deep);}
+sup.fn{font-size:.7em;font-weight:700;}
+sup.fn a{text-decoration:none;color:var(--violet);}
+
+/* end card, notes, footer */
+.article-end{margin-top:56px;padding:30px 30px;border-radius:var(--r-l);background:var(--violet);color:#fff;position:relative;overflow:hidden;}
+.article-end::after{content:"";position:absolute;width:140px;height:140px;border-radius:50%;background:var(--sun);right:-50px;bottom:-60px;}
+.article-end p{margin:0;font-size:1.06rem;color:rgba(255,255,255,.92);position:relative;z-index:1;max-width:62ch;}
+.article-end a{color:#fff;font-weight:700;text-decoration-color:rgba(255,255,255,.5);}
+.notes{margin-top:44px;padding:22px 24px;border-radius:var(--r-m);background:var(--surface);border:2px solid var(--violet-soft);font-size:.88rem;color:var(--ink-soft);}
+.notes h3{margin:0 0 10px;font-size:1rem;}
+.notes p{margin:0 0 8px;}
+.notes code{font-size:.84em;}
+footer.site-footer{border-top:2px solid var(--violet-soft);margin-top:30px;padding:22px clamp(16px,4vw,44px) 40px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;max-width:1060px;margin-left:auto;margin-right:auto;}
+footer.site-footer .f-left{font-size:.88rem;font-weight:500;color:var(--ink-faint);}
+footer.site-footer a{font-size:.9rem;font-weight:600;}
+
+@media(max-width:960px){ .hero{grid-template-columns:1fr;} }
+@media(max-width:520px){
+  .article h2 .h-icon{width:2.2rem;height:2.2rem;}
+  .obj{font-size:.66rem;padding:9px 8px;}
+  .toc-grid{grid-template-columns:1fr;}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto;}.obj{animation:none;}.toc-card{transition:none;}}
+/* ---- series additions ---- */
+.objs.four{grid-template-columns:repeat(4,1fr);width:min(460px,100%);gap:10px;}
+.objs.four .obj{padding:10px 6px 9px;}
+.o4{background:#9FD6FF;transform:rotate(3deg);animation-delay:.85s;}
+.commits i.wide{width:auto;padding:0 8px;border-radius:13px;}
+.output-card[data-label]::before{content:attr(data-label);}
+/* step headings (Article 2) */
+.article h3.step-heading{display:flex;width:fit-content;max-width:100%;align-items:flex-start;gap:8px;margin:30px 0 10px;padding:5px 14px 5px 12px;border-radius:999px;background:var(--violet-soft);color:var(--violet-deep);font-family:var(--font-d);font-weight:800;font-size:.98rem;line-height:1.4;}
+.article h3.step-heading::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--violet);margin-top:.45em;}
+/* act blocks (Article 2) */
+.act-block{margin:56px 0 0;padding:6px 28px 20px;background:var(--surface);border:2px solid var(--violet-soft);border-radius:var(--r-l);box-shadow:0 6px 0 var(--violet-soft);}
+.act-block > h2{margin-top:22px;}
+/* cards: tools (0), concepts (4), line sections (5), step cards (6), gap boxes (12) */
+.tool,.concept,.line-section,.step-card,.gapbox{--acc:var(--violet);margin:22px 0;padding:18px 22px;background:var(--surface);border:2px solid var(--violet-soft);border-left:6px solid var(--acc);border-radius:var(--r-m);}
+.tool h3,.concept h4,.line-section h4{margin:0 0 8px;font-family:var(--font-d);font-weight:800;font-size:1.15rem;color:var(--ink);}
+.line-section h4{font-family:var(--font-m);font-size:1rem;color:var(--violet-deep);}
+.tool p:last-child,.concept p:last-child,.line-section p:last-child,.step-card p:last-child,.gapbox p:last-child{margin-bottom:0;}
+.concept p,.line-section p{margin:0 0 10px;}
+.tool .where{display:inline-block;margin:0 0 12px;padding:3px 12px;border-radius:999px;background:var(--violet-soft);color:var(--violet-deep);font-family:var(--font-d);font-weight:700;font-size:.85rem;}
+.tool .where.later{background:var(--orange-soft);color:var(--orange-text);border:1.5px dashed var(--orange);}
+.tool .tag,.line-section .plain,.concept .label{font-family:var(--font-d);font-weight:800;font-size:.78rem;letter-spacing:.05em;text-transform:uppercase;color:var(--pink-text);}
+.step-card .num{display:inline-block;margin-right:8px;padding:2px 10px;border-radius:999px;background:var(--violet);color:#fff;font-family:var(--font-d);font-weight:800;font-size:.8rem;}
+.step-card p{margin:10px 0 0;}
+.gapbox strong{color:var(--violet-deep);}
+/* scenario (2, 3) and gotcha (7.5) */
+.scenario{margin:0 0 20px;padding:16px 20px;border-radius:var(--r-m);background:var(--mint-soft);border-left:5px solid var(--mint);}
+.scenario > strong:first-child{display:block;margin-bottom:4px;font-family:var(--font-d);font-weight:800;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mint-text);}
+.gotcha{margin:22px 0;padding:16px 20px;border-left:5px solid var(--red);background:var(--red-soft);border-radius:0 var(--r-m) var(--r-m) 0;}
+.gotcha p{margin:0 0 10px;} .gotcha p:last-child{margin-bottom:0;}
+/* tables */
+.article td.chk{text-align:center;font-weight:700;}
+.article table.plain td:first-child{font-weight:450 !important;}
+.article .hl-note{font-size:.95rem;color:var(--ink-soft);margin:0 0 26px;padding:10px 16px;background:var(--surface);border:2px dashed var(--line);border-radius:var(--r-m);width:fit-content;max-width:100%;}
+.article tbody td:first-child{font-weight:700;}
+.article table.chk-table th:not(:first-child){text-align:center;}
+.article code,.article pre{font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0;}
+@media(max-width:600px){.act-block{padding:4px 12px 14px;border-radius:var(--r-m);}.tool,.concept,.line-section,.step-card,.gapbox{padding:14px 14px;}}
 </style>
 </head>
 <body>
+<svg style="display:none" aria-hidden="true"><defs>
+<symbol id="icon-why" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2 1-1.2 1.8v.6"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-book" viewBox="0 0 24 24"><path d="M3 5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v15a2 2 0 0 0-2-2H3z"/><path d="M21 5a2 2 0 0 0-2-2h-5a2 2 0 0 0-2 2v15a2 2 0 0 1 2-2h7z"/></symbol>
+<symbol id="icon-list" viewBox="0 0 24 24"><line x1="9" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="9" y1="18" x2="21" y2="18"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-layers" viewBox="0 0 24 24"><polygon points="12,3 22,8 12,13 2,8"/><polyline points="2,12.5 12,17.5 22,12.5"/><polyline points="2,16.5 12,21.5 22,16.5"/></symbol>
+<symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 3v12"/><polyline points="7,10 12,15 17,10"/><path d="M4 20h16"/></symbol>
+<symbol id="icon-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><polygon points="10,8 16,12 10,16" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="6,9 10,12 6,15"/><line x1="12" y1="15" x2="17" y2="15"/></symbol>
+<symbol id="icon-cloud" viewBox="0 0 24 24"><path d="M7 19h10a4.5 4.5 0 0 0 .6-8.96A6 6 0 0 0 6.2 10 4.5 4.5 0 0 0 7 19z"/><path d="M12 16v-5"/><polyline points="9.5,13.5 12,11 14.5,13.5"/></symbol>
+<symbol id="icon-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><line x1="6" y1="7.2" x2="6" y2="16.8"/><path d="M18 9.2c0 4.5-6 4-11.2 7.8"/></symbol>
+<symbol id="icon-undo" viewBox="0 0 24 24"><polyline points="9,4 4,9 9,14"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11h-4"/></symbol>
+<symbol id="icon-pr" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="19" r="2.2"/><line x1="6" y1="7.2" x2="6" y2="16.8"/><path d="M18 16.8V9a3 3 0 0 0-3-3h-4"/><polyline points="13,3.5 10.5,6 13,8.5"/></symbol>
+<symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10v-6z"/><line x1="9.2" y1="9.2" x2="14.8" y2="14.8"/><line x1="14.8" y1="9.2" x2="9.2" y2="14.8"/></symbol>
+<symbol id="icon-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.6"/><path d="M16.2 14.1A5 5 0 0 1 21.5 19.5"/></symbol>
+<symbol id="icon-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><line x1="12" y1="9.5" x2="12" y2="14"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-table" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="1.5"/><line x1="2" y1="9" x2="22" y2="9"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15.5" y1="3" x2="15.5" y2="21"/></symbol>
+<symbol id="icon-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.5l3 3 6-6.5"/></symbol>
+<symbol id="icon-tick" viewBox="0 0 24 24"><path d="M4 12.5 L9.5 18 L20 5"/></symbol>
+<symbol id="icon-copy-btn" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="1.6"/><path d="M5 16H4.5A1.5 1.5 0 0 1 3 14.5v-10A1.5 1.5 0 0 1 4.5 3h10A1.5 1.5 0 0 1 16 4.5V5"/></symbol>
+<symbol id="icon-arrow-up" viewBox="0 0 24 24"><line x1="12" y1="20" x2="12" y2="5"/><polyline points="6,11 12,5 18,11"/></symbol>
+<symbol id="icon-map" viewBox="0 0 24 24"><polygon points="2,6 8,3.5 16,6.5 22,4 22,18 16,20.5 8,17.5 2,20"/><line x1="8" y1="3.5" x2="8" y2="17.5"/><line x1="16" y1="6.5" x2="16" y2="20.5"/></symbol>
+<symbol id="icon-columns" viewBox="0 0 24 24"><path d="M3 8 12 3l9 5"/><line x1="3" y1="21" x2="21" y2="21"/><line x1="6" y1="10" x2="6" y2="18"/><line x1="10" y1="10" x2="10" y2="18"/><line x1="14" y1="10" x2="14" y2="18"/><line x1="18" y1="10" x2="18" y2="18"/></symbol>
+<symbol id="icon-flow" viewBox="0 0 24 24"><rect x="2" y="3" width="7" height="5" rx="1.2"/><rect x="15" y="10" width="7" height="5" rx="1.2"/><rect x="2" y="16" width="7" height="5" rx="1.2"/><path d="M9 5.5h3a2 2 0 0 1 2 2V12h1"/><path d="M15 12.5h-1V16.5a2 2 0 0 1-2 2H9"/></symbol>
+<symbol id="icon-compare" viewBox="0 0 24 24"><polyline points="16,3 20,7 16,11"/><line x1="4" y1="7" x2="20" y2="7"/><polyline points="8,13 4,17 8,21"/><line x1="20" y1="17" x2="4" y2="17"/></symbol>
+<symbol id="icon-box" viewBox="0 0 24 24"><path d="M12 2.5 21 7v10l-9 4.5L3 17V7z"/><polyline points="3,7 12,11.5 21,7"/><line x1="12" y1="11.5" x2="12" y2="21.5"/></symbol>
+<symbol id="icon-plug" viewBox="0 0 24 24"><path d="M7 3v5"/><path d="M17 3v5"/><path d="M5 8h14v3a7 7 0 0 1-14 0z"/><path d="M12 18v3.5"/></symbol>
+<symbol id="icon-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+<symbol id="icon-chart" viewBox="0 0 24 24"><line x1="3" y1="21" x2="21" y2="21"/><rect x="5" y="12" width="3" height="7" rx=".8"/><rect x="10.5" y="7" width="3" height="12" rx=".8"/><rect x="16" y="3" width="3" height="16" rx=".8"/></symbol>
+<symbol id="icon-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-zap" viewBox="0 0 24 24"><polygon points="13,2 4,14 11,14 10,22 20,9.5 13,9.5"/></symbol>
+<symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><polyline points="12,6.5 12,12 15.5,14"/></symbol>
+<symbol id="icon-tag" viewBox="0 0 24 24"><path d="M3 12.5V4a1 1 0 0 1 1-1h8.5L21 11.5 12.5 20z"/><circle cx="7.5" cy="7.5" r="1.4" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-rocket" viewBox="0 0 24 24"><path d="M12 2.5c3.5 2.5 5 6 5 10l-2.5 3h-5L7 12.5c0-4 1.5-7.5 5-10z"/><circle cx="12" cy="9" r="1.7"/><path d="M7 12.5 4 15l1.5 3.5 4-3"/><path d="M17 12.5 20 15l-1.5 3.5-4-3"/><path d="M10.5 18.5 12 22l1.5-3.5"/></symbol>
+<symbol id="icon-trophy" viewBox="0 0 24 24"><path d="M7 3h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4a3 3 0 0 0 3 4"/><path d="M17 5h3a3 3 0 0 1-3 4"/><line x1="12" y1="13" x2="12" y2="17"/><path d="M8 21h8l-1-4H9z"/></symbol>
+</defs></svg>
 
-<header class="masthead">
-  <div class="wrap">
-    <p class="kicker">MLOps for ML practitioners &middot; Article 6</p>
-    <h1 class="title">Flask for ML deployment: just enough to serve your model</h1>
-    <p class="dek">How Flask actually works, and exactly what to write to turn a trained model into an API other programs can actually call.</p>
-    <p class="meta-line">Part of the MLOps series &middot; read Article 5 first &middot; next up: FastAPI and Pydantic</p>
-  </div>
-</header>
-
-<article>
-<div class="wrap">
-
-<p>Article 5 used Flask to wrap a heart disease model in an API, but skated past <em>how</em> Flask actually works. This article fills that gap. By the end, you'll understand Flask well enough to take any trained model and expose it as a web service, something other programs, or people, can send data to and get predictions back from.</p>
-
-<p>We're not covering everything Flask can do; it's a full web framework and you could write a whole book on it. We're covering exactly the parts an ML practitioner needs to deploy a model, and nothing more. This is the "just enough Flask" article.</p>
-
-<hr>
-
-<h2>What this article covers</h2>
-<table>
-<thead><tr><th>#</th><th>Topic</th></tr></thead>
+<div class="hero-shell" id="top">
+  <section class="hero">
+    <div class="hero-copy">
+      <div class="hero-eyebrow"><span class="badge">Article 6</span> MLOps for ML practitioners · about 35 minutes</div>
+      <h1 class="title">Flask for ML deployment: how your model API really works</h1>
+      <p class="hero-sub">Article 5 served the heart disease model with a small Flask API, without stopping to explain it. This article goes back and explains every part: what a web request really is, how Flask answers it, how to test it automatically, and how to run it with Gunicorn, a server made for real use.</p>
+      <div class="hero-chips"><div class="chip"><svg class="icon"><use href="#icon-plug"></use></svg> Request and response</div><div class="chip"><svg class="icon"><use href="#icon-alert"></use></svg> Errors from 404 to 500</div><div class="chip"><svg class="icon"><use href="#icon-check"></use></svg> Tests with pytest</div><div class="chip"><svg class="icon"><use href="#icon-rocket"></use></svg> Gunicorn in Docker</div></div>
+      <div class="hero-links"><span>Read <a href="Article_5_Docker_ML_Project_Practice.html">Article 5, Docker in action</a> first &middot; next up: <a href="Article_7_FastAPI_Pydantic_for_ML_Deployment.html">Article 7, FastAPI and Pydantic</a></span></div>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <div class="blueprint">
+        <div class="bp-title"><span class="kw">POST</span> <span class="cn">/predict</span></div>
+        <div class="commits"><i class="wide">JSON</i><b></b><i class="wide">model</i><b></b><i class="wide">JSON</i></div>
+      </div>
+      <svg class="fan" viewBox="0 0 330 44" preserveAspectRatio="none"><path d="M165 0 C165 24 55 18 55 44"/><path d="M165 0 C165 24 165 18 165 44"/><path d="M165 0 C165 24 275 18 275 44"/></svg>
+      <div class="objs"><div class="obj o1"><b>Request</b><span>features in</span></div><div class="obj o2"><b>Predict</b><span>model.predict()</span></div><div class="obj o3"><b>Response</b><span>answer out</span></div></div>
+      <p class="art-cap">A model behind one URL</p>
+    </div>
+  </section>
+</div>
+<div class="shell">
+  <main class="article">
+    <p class="hl-note"><mark class="hl">Yellow highlights</mark> mark the main point of a paragraph. Short on time, or coming back to revise? Read those first.</p>
+<p class="lead">In Article 5 you wrote <code>app.py</code>, a small web API around the heart disease model, and packed it into a Docker image. It worked. But we moved fast: decorators, <code>request.get_json()</code>, <code>jsonify</code> and status codes were explained in one line each. And when the container started, Flask itself printed a warning: <em>"This is a development server. Do not use it in a production deployment."</em></p>
+<p>This article slows down. We'll build small Flask apps from scratch, watch exactly what travels between a program and an API, make things go wrong on purpose to see Flask's error messages, write automatic tests for Article 5's API, and finally replace Flask's development server with <strong>Gunicorn</strong>, inside the same Docker image.</p>
+<p>We cover only the parts of Flask an ML practitioner needs to serve a model. Flask can do much more (web pages, logins, databases), but you don't need any of that here.</p>
+<p>By the end you will be able to:</p>
+<ul>
+<li>describe what an HTTP request and response contain, and read them with <code>curl -v</code>;</li>
+<li>write a Flask app with routes for GET and POST, and use debug mode while developing;</li>
+<li>read JSON from a request and send JSON back, with the right status code;</li>
+<li>recognise Flask's common errors (404, 405, 415, 400, 500) and know what causes each;</li>
+<li>explain every line of Article 5's <code>app.py</code>, including why the model is loaded only once;</li>
+<li>test an API with <code>curl</code>, a Python client, and automatic tests with <code>pytest</code>;</li>
+<li>run the API with Gunicorn, locally and in Docker, and choose the number of workers.</li>
+</ul>
+<blockquote>
+<p><strong>Before you start, check that you have:</strong></p>
+<ul>
+<li><strong>The project from Article 5:</strong> the <code>heart_disease_dvc</code> folder, on the <code>docker-api</code> branch, with <code>app.py</code>, the <code>examples</code> folder and the <code>v1.0</code> model in <code>models/</code>. Check with <code>git branch --show-current</code>, which should print <code>docker-api</code>.</li>
+<li><strong>The project's virtual environment</strong> switched on. Flask is already in it from Article 5.</li>
+<li><strong>Docker</strong> running, for Part 9.</li>
+</ul>
+</blockquote>
+<h3>How to read this article</h3>
+<p>The conventions are the same as in Articles 2 to 5. Every output came from actually running these commands, with Flask 3.1.3 and Python 3.13. Dates, times, process IDs and memory sizes will differ on your computer. As in Articles 4 and 5, the Docker base image was a local stand-in, because the computer used couldn't reach Docker Hub.<sup class="fn"><a href="#fn5">5</a></sup></p>
+<hr/>
+<h2 id="covers" style="--acc:var(--violet)"><span class="h-icon"><svg class="icon"><use href="#icon-list"></use></svg></span><span>What this article covers</span></h2>
+<nav aria-label="Contents" class="toc-grid"><a class="toc-card" href="#words" style="--acc:var(--pink)"><span class="tc-icon"><svg class="icon"><use href="#icon-book"></use></svg></span><span><small>Glossary</small>A few words before we start</span></a><a class="toc-card" href="#part-1" style="--acc:var(--mint)"><span class="tc-icon"><svg class="icon"><use href="#icon-plug"></use></svg></span><span><small>Part 1</small>Why a model needs an API</span></a><a class="toc-card" href="#part-2" style="--acc:var(--orange)"><span class="tc-icon"><svg class="icon"><use href="#icon-plug"></use></svg></span><span><small>Part 2</small>What a request and a response really are</span></a><a class="toc-card" href="#part-3" style="--acc:var(--sky)"><span class="tc-icon"><svg class="icon"><use href="#icon-plug"></use></svg></span><span><small>Part 3</small>The smallest Flask app</span></a><a class="toc-card" href="#part-4" style="--acc:var(--violet)"><span class="tc-icon"><svg class="icon"><use href="#icon-plug"></use></svg></span><span><small>Part 4</small>Routes and methods</span></a><a class="toc-card" href="#part-5" style="--acc:var(--pink)"><span class="tc-icon"><svg class="icon"><use href="#icon-plug"></use></svg></span><span><small>Part 5</small>Reading JSON from a request</span></a><a class="toc-card" href="#part-6" style="--acc:var(--mint)"><span class="tc-icon"><svg class="icon"><use href="#icon-plug"></use></svg></span><span><small>Part 6</small>Sending JSON back</span></a><a class="toc-card" href="#part-7" style="--acc:var(--orange)"><span class="tc-icon"><svg class="icon"><use href="#icon-layers"></use></svg></span><span><small>Part 7</small>Article 5's app.py, line by line</span></a><a class="toc-card" href="#part-8" style="--acc:var(--sky)"><span class="tc-icon"><svg class="icon"><use href="#icon-check"></use></svg></span><span><small>Part 8</small>Testing the API</span></a><a class="toc-card" href="#part-9" style="--acc:var(--violet)"><span class="tc-icon"><svg class="icon"><use href="#icon-rocket"></use></svg></span><span><small>Part 9</small>Production: Gunicorn instead of app.run()</span></a><a class="toc-card" href="#cheat" style="--acc:var(--pink)"><span class="tc-icon"><svg class="icon"><use href="#icon-table"></use></svg></span><span><small>Reference</small>Flask cheat sheet</span></a><a class="toc-card" href="#summary" style="--acc:var(--mint)"><span class="tc-icon"><svg class="icon"><use href="#icon-check"></use></svg></span><span><small>Wrap-up</small>Summary</span></a></nav>
+<hr/>
+<h2 id="words" style="--acc:var(--pink)"><span class="h-icon"><svg class="icon"><use href="#icon-book"></use></svg></span><span>A few words before we start</span></h2>
+<p>Article 5's glossary explained API, endpoint, HTTP, GET, POST, JSON and status code in one line each. This article explains them properly, and adds these:</p>
+<div class="table-wrap">
+<table class="terms">
+<thead><tr><th>Word</th><th>What it means</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>Why does an ML model need a web framework at all?</td></tr>
-<tr><td>2</td><td>What is Flask and how does it work?</td></tr>
-<tr><td>3</td><td>The request-response cycle, the core idea</td></tr>
-<tr><td>4</td><td>Routes, methods, and endpoints</td></tr>
-<tr><td>5</td><td>Handling input: JSON requests</td></tr>
-<tr><td>6</td><td>Sending output: JSON responses</td></tr>
-<tr><td>7</td><td>The complete ML serving pattern</td></tr>
-<tr><td>8</td><td>Testing your API</td></tr>
-<tr><td>9</td><td>Production notes: Gunicorn, and why <code>app.run()</code> isn't enough</td></tr>
+<tr><td>Client</td><td>The program that sends a request, such as <code>curl</code>, a browser or a Python script.</td></tr>
+<tr><td>Server</td><td>The program that waits for requests and answers them. Our Flask app runs inside one.</td></tr>
+<tr><td>Web framework</td><td>A library that handles the routine work of a web server, so you only write the parts specific to your app. Flask is one.</td></tr>
+<tr><td>Route</td><td>A rule in Flask that connects an address, like <code>/predict</code>, to a Python function.</td></tr>
+<tr><td>Path</td><td>The part of a web address after the computer's name and port. In <code>http://localhost:5000/predict</code>, the path is <code>/predict</code>.</td></tr>
+<tr><td>Header</td><td>A label on a request or response, such as <code>Content-Type: application/json</code>, giving information about it.</td></tr>
+<tr><td>Body</td><td>The actual data in a request or response, such as a patient's measurements.</td></tr>
+<tr><td>Decorator</td><td>A line starting with <code>@</code> just above a function, which adds behaviour to it. <code>@app.route(…)</code> is one.</td></tr>
+<tr><td>Debug mode</td><td>A Flask setting for development: the server restarts when you save a file, and shows detailed error pages. Never for real use.</td></tr>
+<tr><td>Traceback</td><td>The report Python prints when an error happens, listing where it happened, line by line.</td></tr>
+<tr><td>Test client</td><td>A tool in Flask that sends pretend requests straight to your app, without starting a server. Used for automatic tests.</td></tr>
+<tr><td>pytest</td><td>The most popular Python tool for writing and running automatic tests.</td></tr>
+<tr><td>WSGI</td><td>Web Server Gateway Interface: the standard way a Python web app and a web server talk to each other. Flask apps follow it, so any WSGI server can run them.</td></tr>
+<tr><td>Gunicorn</td><td>"Green Unicorn": a WSGI server built for real use. It runs several copies of your app at once.</td></tr>
+<tr><td>Worker</td><td>One of the copies of your app that Gunicorn runs, each in its own process.</td></tr>
+<tr><td>Production</td><td>"For real use", as opposed to development on your own computer. Flask's documentation says production means anything that isn't development, even if only one person uses it.</td></tr>
 </tbody>
 </table>
+</div>
+<hr/>
+<h2 id="part-1" style="--acc:var(--mint)"><span class="h-icon"><svg class="icon"><use href="#icon-plug"></use></svg></span><span>Part 1: Why a model needs an API</span></h2>
+<p>You've trained a model and saved it as <code>model.pkl</code>. You can load it in a Python script and call <code>model.predict()</code>. So why put Flask in front of it?</p>
+<p>Think about who actually needs your predictions: a hospital website where a nurse enters measurements, a phone app, another team's program written in Java, a dashboard that refreshes every hour. None of these are Python scripts on your laptop. They run on other computers, often in other programming languages. They can't load a <code>.pkl</code> file. <mark class="hl">But they can all do one thing: send a request over the web (HTTP) and read the answer.</mark></p>
+<p>So we give the model a front door that speaks HTTP. That front door is a <strong>web API</strong>, and Flask is one of the simplest ways to build one in Python. Keeping a model running behind such an API, ready to answer, is called <strong>serving</strong> the model.</p>
+<div class="svg-diagram"><svg viewBox="0 0 690 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Before: a model.pkl file that only Python code on the same computer can load. After: the same model behind a Flask API, which a website, a phone app, another team's program or a dashboard can call over HTTP from anywhere.">
+<defs><marker id="s1a" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#1B6B5C"/></marker></defs>
+<style> .s1b{fill:#F5F5F3;stroke:#1C1C1C;stroke-width:1.2;} .s1g{fill:#E7F1EE;stroke:#1B6B5C;stroke-width:1.2;} .s1o{fill:#FAF3E8;stroke:#9A6B2E;stroke-width:1.2;} .s1t{font-family:'Inter',sans-serif;font-size:12.5px;font-weight:700;fill:#1C1C1C;} .s1s{font-family:'Inter',sans-serif;font-size:10.5px;fill:#6B6B6B;} .s1h{font-family:'Inter',sans-serif;font-size:11px;font-weight:700;letter-spacing:.06em;} .s1m{font-family:'JetBrains Mono',monospace;font-size:10px;fill:#1B6B5C;font-weight:700;} .s1l{stroke:#1B6B5C;stroke-width:1.4;fill:none;} </style>
+<text x="110" y="22" text-anchor="middle" class="s1h" fill="#9A6B2E">BEFORE</text>
+<rect x="30" y="40" width="160" height="60" rx="10" class="s1o"/><text x="110" y="66" text-anchor="middle" class="s1t">model.pkl</text><text x="110" y="84" text-anchor="middle" class="s1s">just a file on disk</text>
+<text x="110" y="126" text-anchor="middle" class="s1s">only usable by Python code</text>
+<text x="110" y="142" text-anchor="middle" class="s1s">on the same computer,</text>
+<text x="110" y="158" text-anchor="middle" class="s1s">with the same libraries</text>
+<line x1="225" y1="20" x2="225" y2="200" stroke="#D9D9D4" stroke-dasharray="4 4"/>
+<text x="460" y="22" text-anchor="middle" class="s1h" fill="#1B6B5C">AFTER</text>
+<rect x="260" y="70" width="170" height="80" rx="10" class="s1g"/><text x="345" y="96" text-anchor="middle" class="s1t">Flask API</text><text x="345" y="114" text-anchor="middle" class="s1m">/health  /predict</text><text x="345" y="134" text-anchor="middle" class="s1s">+ model.pkl, loaded once</text>
+<rect x="510" y="34" width="165" height="30" rx="7" class="s1b"/><text x="592" y="53" text-anchor="middle" class="s1s">a hospital website</text>
+<rect x="510" y="72" width="165" height="30" rx="7" class="s1b"/><text x="592" y="91" text-anchor="middle" class="s1s">a phone app</text>
+<rect x="510" y="110" width="165" height="30" rx="7" class="s1b"/><text x="592" y="129" text-anchor="middle" class="s1s">another team's program</text>
+<rect x="510" y="148" width="165" height="30" rx="7" class="s1b"/><text x="592" y="167" text-anchor="middle" class="s1s">a reporting dashboard</text>
+<path d="M506,49 L434,92" class="s1l" marker-end="url(#s1a)"/><path d="M506,87 L434,102" class="s1l" marker-end="url(#s1a)"/>
+<path d="M506,125 L434,116" class="s1l" marker-end="url(#s1a)"/><path d="M506,163 L434,128" class="s1l" marker-end="url(#s1a)"/>
+<text x="460" y="205" text-anchor="middle" class="s1s">any program, any language, any computer: they all speak HTTP</text>
+</svg><div class="cap"><span class="fig-no">Fig. 1</span> the same model file, before and after an API stands in front of it</div></div>
+<p>A picture that helps: the model is a skilled chef in a kitchen. Customers can't walk into the kitchen. They place orders at a service window, a waiter takes each order to the chef, and brings the dish back. Flask is the waiter and the window. It takes requests in a standard form, passes the data to the model, and sends the prediction back.</p>
+<hr/>
+<h2 id="part-2" style="--acc:var(--orange)"><span class="h-icon"><svg class="icon"><use href="#icon-plug"></use></svg></span><span>Part 2: What a request and a response really are</span></h2>
+<p>Everything a web API does follows one cycle: a <strong>client</strong> sends a <strong>request</strong>, the <strong>server</strong> runs some code, and sends back a <strong>response</strong>. Let's look at a real one. In the Article 5 project, start the API as you did there:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>python app.py</code></pre></div>
+<p>In a second terminal, send it a request with <code>curl</code>, adding <code>-v</code> ("verbose"), which makes curl show everything it sends and receives:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -v http://localhost:5000/health</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>&gt; GET /health HTTP/1.1
+&gt; Host: localhost:5000
+&gt; User-Agent: curl/8.5.0
+&gt; Accept: */*
+&gt; 
+&lt; HTTP/1.1 200 OK
+&lt; Server: Werkzeug/3.1.9 Python/3.13.18
+&lt; Date: Wed, 09 Dec 2026 16:34:26 GMT
+&lt; Content-Type: application/json
+&lt; Content-Length: 42
+&lt; Connection: close
+&lt; 
+{"model_version":"unknown","status":"ok"}</code></pre></div>
+<p>(Some of curl's progress lines are left out.) <mark class="hl">Lines starting with <code>&gt;</code> are what curl <em>sent</em>; lines starting with <code>&lt;</code> are what came <em>back</em></mark>; the last line is the response's body.</p>
+<p>The <strong>request</strong> has:</p>
+<ul>
+<li>a first line with the <strong>method</strong> (<code>GET</code>), the <strong>path</strong> (<code>/health</code>) and the protocol version (<code>HTTP/1.1</code>);</li>
+<li><strong>headers</strong>: labels with information about the request. <code>Host</code> says which computer it's for, <code>User-Agent</code> says which program sent it, <code>Accept: */*</code> says "I accept any kind of answer";</li>
+<li>an empty line, which marks the end of the headers. A GET request has no body.</li>
+</ul>
+<p>The <strong>response</strong> has:</p>
+<ul>
+<li>a first line with the <strong>status code</strong>: <code>200 OK</code>;</li>
+<li>headers: <code>Server</code> is the program that answered (Werkzeug, the library underneath Flask), <code>Content-Type: application/json</code> says the body is JSON, <code>Content-Length: 42</code> says it's 42 bytes long;</li>
+<li>the <strong>body</strong>: our JSON.</li>
+</ul>
+<p>Now a prediction request, which carries data:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -v -X POST http://localhost:5000/predict -H 'Content-Type: application/json' -d @examples/patient1.json</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>Note: Unnecessary use of -X or --request, POST is already inferred.
+&gt; POST /predict HTTP/1.1
+&gt; Host: localhost:5000
+&gt; User-Agent: curl/8.5.0
+&gt; Accept: */*
+&gt; Content-Type: application/json
+&gt; Content-Length: 160
+&gt; 
+&lt; HTTP/1.1 200 OK
+&lt; Server: Werkzeug/3.1.9 Python/3.13.18
+&lt; Date: Wed, 09 Dec 2026 16:34:26 GMT
+&lt; Content-Type: application/json
+&lt; Content-Length: 74
+&lt; Connection: close
+&lt; 
+{"model_version":"unknown","prediction":0,"probability_of_disease":0.404}</code></pre></div>
+<p>This time the method is <code>POST</code>, and there are two new request headers: <code>Content-Type: application/json</code> (the one we added with <code>-H</code>) and <code>Content-Length: 160</code>. Then come the 160 bytes of the body: the patient's JSON from the file. (curl also printed a note that <code>-X POST</code> is unnecessary, because sending data with <code>-d</code> already makes it a POST. It's harmless, and writing <code>-X POST</code> makes the command easier to read.)</p>
+<div class="svg-diagram"><svg viewBox="0 0 690 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Anatomy of a real request and response. Request: method POST, path /predict, headers such as Content-Type application/json, and a body with the patient's JSON. Response: status 200 OK, headers such as Content-Type application/json, and a body with the prediction JSON.">
+<style> .s2b{fill:#F5F5F3;stroke:#1C1C1C;stroke-width:1.1;} .s2g{fill:#E7F1EE;stroke:#1B6B5C;stroke-width:1.2;} .s2o{fill:#FAF3E8;stroke:#9A6B2E;stroke-width:1.2;} .s2m{font-family:'JetBrains Mono',monospace;font-size:10.5px;fill:#1C1C1C;} .s2k{font-family:'Inter',sans-serif;font-size:9.5px;font-weight:700;letter-spacing:.06em;fill:#6B6B6B;} .s2h{font-family:'Inter',sans-serif;font-size:13px;font-weight:700;} .s2l{stroke:#8A8F98;stroke-width:1.4;fill:none;} </style>
+<defs><marker id="s2a" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#8A8F98"/></marker></defs>
+<text x="20" y="22" class="s2h" fill="#9A6B2E">REQUEST (curl → Flask)</text>
+<rect x="20" y="34" width="310" height="244" rx="10" class="s2o"/>
+<text x="34" y="56" class="s2k">1 · METHOD + PATH</text>
+<rect x="34" y="62" width="282" height="26" rx="5" class="s2b"/><text x="44" y="79" class="s2m">POST /predict HTTP/1.1</text>
+<text x="34" y="108" class="s2k">2 · HEADERS (labels)</text>
+<rect x="34" y="114" width="282" height="60" rx="5" class="s2b"/><text x="44" y="131" class="s2m">Host: localhost:5000</text><text x="44" y="147" class="s2m">Content-Type: application/json</text><text x="44" y="163" class="s2m">Content-Length: 160</text>
+<text x="34" y="194" class="s2k">3 · BODY (the data)</text>
+<rect x="34" y="200" width="282" height="64" rx="5" class="s2b"/><text x="44" y="218" class="s2m">{"age": 63, "sex": 1,</text><text x="44" y="234" class="s2m"> "cp": 1, ... "thal": 6}</text><text x="44" y="252" class="s2m" fill="#6B6B6B">(160 bytes)</text>
+<path d="M334,150 L352,150" class="s2l" marker-end="url(#s2a)"/>
+<text x="360" y="22" class="s2h" fill="#1B6B5C">RESPONSE (Flask → curl)</text>
+<rect x="360" y="34" width="310" height="244" rx="10" class="s2g"/>
+<text x="374" y="56" class="s2k">1 · STATUS</text>
+<rect x="374" y="62" width="282" height="26" rx="5" class="s2b"/><text x="384" y="79" class="s2m">HTTP/1.1 200 OK</text>
+<text x="374" y="108" class="s2k">2 · HEADERS</text>
+<rect x="374" y="114" width="282" height="60" rx="5" class="s2b"/><text x="384" y="131" class="s2m">Server: Werkzeug/3.1.9 ...</text><text x="384" y="147" class="s2m">Content-Type: application/json</text><text x="384" y="163" class="s2m">Content-Length: 74</text>
+<text x="374" y="194" class="s2k">3 · BODY (the answer)</text>
+<rect x="374" y="200" width="282" height="64" rx="5" class="s2b"/><text x="384" y="218" class="s2m">{"model_version":"unknown",</text><text x="384" y="234" class="s2m"> "prediction":0,</text><text x="384" y="250" class="s2m"> "probability_of_disease":0.404}</text>
+</svg><div class="cap"><span class="fig-no">Fig. 2</span> the three parts of every request and response, from the real exchange above</div></div>
+<h3>Methods and status codes</h3>
+<p>The <strong>method</strong> says what the client wants to do. HTTP has several, but an ML API needs only two:</p>
+<ul>
+<li><strong>GET</strong>, "give me something". It has no body. Your browser sends GET every time you open a web address. We use it for <code>/health</code>.</li>
+<li><strong>POST</strong>, "here is some data, do something with it". The data travels in the body. We use it for <code>/predict</code>, because the client must send the patient's measurements.</li>
+</ul>
+<p>The <strong>status code</strong> is a three-digit number that says how things went. The first digit gives the family:</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Code</th><th>Meaning</th><th>Whose fault</th></tr></thead>
+<tbody>
+<tr><td><code>200</code></td><td>OK: it worked</td><td>Nobody's: success</td></tr>
+<tr><td><code>400</code></td><td>Bad request: the data was wrong or incomplete</td><td>The client</td></tr>
+<tr><td><code>404</code></td><td>Not found: no such address</td><td>The client</td></tr>
+<tr><td><code>405</code></td><td>Method not allowed: right address, wrong method</td><td>The client</td></tr>
+<tr><td><code>415</code></td><td>Unsupported media type: the data wasn't labelled as the server expects</td><td>The client</td></tr>
+<tr><td><code>500</code></td><td>Internal server error: the server's code crashed</td><td>The server (us)</td></tr>
+</tbody>
+</table>
+</div>
+<p><mark class="hl">Codes starting with 2 mean success, 4 means the client did something wrong, 5 means the server did.</mark> You'll trigger every one of these in Parts 4 to 6. Stop the server with <kbd>Ctrl</kbd>+<kbd>C</kbd> before moving on.</p>
+<hr/>
+<h2 id="part-3" style="--acc:var(--sky)"><span class="h-icon"><svg class="icon"><use href="#icon-plug"></use></svg></span><span>Part 3: The smallest Flask app</span></h2>
+<p>To learn Flask without risk to the real project, make a practice folder <em>next to</em> the project, and move into it. Keep the project's virtual environment switched on; it has Flask.</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>cd ..
+mkdir flask-practice
+cd flask-practice</code></pre></div>
+<p>Create <code>hello.py</code>:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>from flask import Flask
 
-<hr>
-
-<h2><small>Part 1</small>Why does an ML model need a web framework?</h2>
-<p>You've trained a model. It lives in a <code>model.pkl</code> file. You can load it in a Python script and call <code>model.predict()</code>. So why bring Flask into it at all?</p>
-
-<h3>The problem: a model file isn't usable by others</h3>
-<p>Think about who actually needs to use your model: a website where users enter their health data and see a risk score, a mobile app sending sensor readings and expecting predictions back, another team's software that needs your fraud-detection score, a business dashboard pulling live predictions.</p>
-<p>None of these are Python scripts running on your laptop. They're separate programs, often on different machines, sometimes written in entirely different languages. They can't just <code>import joblib</code> and load your <code>.pkl</code> file. They need a standard way to ask your model a question and get an answer.</p>
-
-<h3>The restaurant analogy</h3>
-<p>Picture your trained model as a skilled chef locked in a kitchen. The chef cooks brilliantly, but customers can't walk in and talk to the chef directly, that would be chaos. What you need is a waiter and a service window: customers place an order (send data) at the window, the order goes back to the chef (your model), and the finished dish (the prediction) comes back out.</p>
-<p>Flask is that waiter and service window. It stands between the outside world and your model, accepts requests in a standard format (HTTP), passes the data through, and sends the prediction back, so any program from anywhere can use your model.</p>
-
-<h3>What "serving a model" means</h3>
-<p>Turning a model file into a live, callable service is called serving, or deploying, the model. Flask is one of the simplest tools in Python for doing this.</p>
-
-<figure>
-<svg viewBox="0 0 640 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram contrasting a model.pkl file, which can only be used inside a Python script on one machine, with the same model wrapped in Flask, which any client anywhere can call over HTTP and get a prediction back from.">
-  <style> .box{fill:#F5F5F3;stroke:#1C1C1C;stroke-width:1.1;} .boxd{fill:#E7F1EE;stroke:#1B6B5C;stroke-width:1.2;} .lbl{font-family:'Inter',sans-serif;font-size:12.5px;font-weight:600;fill:#1C1C1C;} .sub{font-family:'JetBrains Mono',monospace;font-size:10px;fill:#6B6B6B;} .cap{font-family:'Inter',sans-serif;font-size:11.5px;fill:#6B6B6B;} .hd{font-family:'Inter',sans-serif;font-size:13px;font-weight:700;} </style>
-  <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#1B6B5C"/></marker></defs>
-
-  <text x="130" y="20" text-anchor="middle" class="hd">Before Flask</text>
-  <rect x="30" y="35" width="200" height="60" rx="8" class="box"/>
-  <text x="130" y="60" text-anchor="middle" class="lbl">model.pkl</text>
-  <text x="130" y="78" text-anchor="middle" class="sub">usable only inside a Python script</text>
-  <text x="130" y="120" text-anchor="middle" class="cap">isolated, one machine only</text>
-
-  <text x="480" y="20" text-anchor="middle" class="hd">After Flask</text>
-  <rect x="330" y="35" width="130" height="60" rx="8" class="box"/>
-  <text x="395" y="58" text-anchor="middle" class="lbl">Any client</text>
-  <text x="395" y="76" text-anchor="middle" class="sub">web, mobile, other code</text>
-
-  <line x1="460" y1="55" x2="518" y2="55" stroke="#1B6B5C" stroke-width="1.6" marker-end="url(#ar)"/>
-  <text x="489" y="43" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="9.5" fill="#1B6B5C">HTTP</text>
-  <line x1="518" y1="80" x2="460" y2="80" stroke="#9A6B2E" stroke-width="1.6" marker-end="url(#ar)"/>
-  <text x="489" y="96" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="9.5" fill="#9A6B2E">prediction</text>
-
-  <rect x="520" y="35" width="100" height="60" rx="8" class="boxd"/>
-  <text x="570" y="58" text-anchor="middle" class="lbl">Flask +</text>
-  <text x="570" y="74" text-anchor="middle" class="lbl">model</text>
-  <text x="480" y="120" text-anchor="middle" class="cap">accessible to the whole world</text>
-</svg>
-<figcaption>Fig. 1 — the same model file, before and after Flask stands in front of it</figcaption>
-</figure>
-
-<hr>
-
-<h2><small>Part 2</small>What Flask is, and how it works</h2>
-<p>Flask is a lightweight Python web framework. "Lightweight" means it gives you the essentials for a web service without forcing much structure on you, which suits ML APIs well, since most only need a couple of endpoints.</p>
-
-<h3>What Flask actually does</h3>
-<p>At its core, Flask does one thing: it listens for incoming web requests and runs your Python function to respond to them. You write functions, tell Flask "when a request hits this address, run this function," and it handles the messy networking underneath: listening on a port, parsing the HTTP request, sending the response back.</p>
-
-<h3>The smallest Flask app there is</h3>
-<pre><code>from flask import Flask
-
-<span class="c"># 1. Create the Flask application object</span>
+# 1. Create the Flask application
 app = Flask(__name__)
 
-<span class="c"># 2. Define a route: "when someone visits '/', run this function"</span>
+# 2. Connect an address to a function
 @app.route("/")
 def home():
     return "Hello, my model is alive!"
 
-<span class="c"># 3. Start the server</span>
+# 3. Start the development server (only when run as "python hello.py")
 if __name__ == "__main__":
-    app.run()</code></pre>
-<p>Run it with <code>python app.py</code>, open <code>http://localhost:5000</code> in a browser, and you'll see the message. Every Flask app, ML ones included, is built on these same three steps.</p>
-
-<div class="step-card">
-<span class="num">Step 1</span> <code>app = Flask(__name__)</code>
-<p>Creates the application. <code>__name__</code> is a special Python variable telling Flask where the app lives, so it can find files relative to it. You'll write this line, essentially unchanged, in every Flask app you ever build.</p>
-<p><em>Analogy: opening the restaurant and hanging up the "we're open" sign.</em></p>
-</div>
-
-<div class="step-card">
-<span class="num">Step 2</span> <code>@app.route("/")</code>
-<p>A decorator, the <code>@</code> symbol, connecting a web address to a function: "when a request comes to <code>/</code>, run the function below it." <code>/</code> is the root address, the homepage.</p>
-<p><em>Analogy: posting a menu that says "if a customer asks for the homepage, the waiter does this."</em></p>
-</div>
-
-<div class="step-card">
-<span class="num">Step 3</span> <code>app.run()</code>
-<p>Starts the web server, which begins listening for requests. Without this line, nothing happens at all.</p>
-<p><em>Analogy: unlocking the door and letting customers in.</em></p>
-</div>
-
-<hr>
-
-<h2><small>Part 3</small>The request-response cycle</h2>
-<p>Everything in Flask comes down to one pattern: a request comes in, your code runs, a response goes out. Understand this cycle and you understand Flask.</p>
-
-<figure>
-<svg viewBox="0 0 640 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sequence diagram: a client sends a POST request to slash predict with patient data, Flask matches the address to a function and runs it, the function calls model.predict and builds an answer, and Flask sends the prediction back as a response.">
-  <style> .lbl{font-family:'Inter',sans-serif;font-size:12.5px;font-weight:600;fill:#1C1C1C;} .step{font-family:'Inter',sans-serif;font-size:11.5px;fill:#3A4441;} .num{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;fill:#1B6B5C;} .ln{stroke:#1C1C1C;stroke-width:1.2;} </style>
-  <defs><marker id="ar2" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#1B6B5C"/></marker></defs>
-
-  <text x="90" y="24" text-anchor="middle" class="lbl">CLIENT</text>
-  <text x="550" y="24" text-anchor="middle" class="lbl">FLASK SERVER</text>
-  <line x1="90" y1="35" x2="90" y2="200" class="ln" stroke-dasharray="3,3"/>
-  <line x1="550" y1="35" x2="550" y2="200" class="ln" stroke-dasharray="3,3"/>
-
-  <line x1="90" y1="70" x2="548" y2="70" stroke="#1B6B5C" stroke-width="1.6" marker-end="url(#ar2)"/>
-  <text x="95" y="60" class="num">1. REQUEST</text>
-  <text x="95" y="86" class="step">POST /predict — here's patient data</text>
-
-  <text x="330" y="112" text-anchor="middle" class="step"><tspan class="num">2. </tspan>Flask matches the address to your function and runs it</text>
-  <text x="330" y="132" text-anchor="middle" class="step"><tspan class="num">3. </tspan>Your function calls model.predict(), builds an answer</text>
-
-  <line x1="548" y1="170" x2="90" y2="170" stroke="#9A6B2E" stroke-width="1.6" marker-end="url(#ar2)"/>
-  <text x="95" y="160" class="num">4. RESPONSE</text>
-  <text x="95" y="186" class="step">prediction: 1, probability: 0.78</text>
-</svg>
-<figcaption>Fig. 2 — the request-response cycle every Flask API runs on</figcaption>
-</figure>
-
-<p>For an ML API specifically: a client sends patient data to your prediction address, Flask receives it and runs your prediction function, that function feeds the data to the model and gets a prediction, Flask sends it back. Everything else in this article is detail layered on top of this one loop.</p>
-
-<h3>A quick word on HTTP methods</h3>
-<p>A request carries a method that signals intent. You only need two for ML work: GET, "give me something," used for simple checks like "are you alive?" and what your browser sends when you visit a URL; and POST, "here's some data, do something with it," used for predictions, since the client is sending the patient's measurements. GET is asking the waiter "are you open?" POST is handing over your order with all the details. Predictions use POST, because the client needs to send input features to the model.</p>
-
-<hr>
-
-<h2><small>Part 4</small>Routes, methods, and endpoints</h2>
-<p>A route, or endpoint, is a specific address in your API paired with the function that handles it. An ML API typically needs just two or three.</p>
-<pre><code>from flask import Flask
+    app.run()</code></pre></div>
+<p><mark class="hl">Every Flask app, ML ones included, has these three steps:</mark></p>
+<ol>
+<li><strong><code>app = Flask(__name__)</code></strong> creates the application. <code>__name__</code> is a special Python variable holding the name of the current file ("module"); Flask uses it to know where the app's files are. You'll write this line, unchanged, in every Flask app.</li>
+<li><strong><code>@app.route("/")</code></strong> is a <strong>decorator</strong>, a line starting with <code>@</code> that adds behaviour to the function just below it. This one registers a <strong>route</strong>: "when a request arrives for the path <code>/</code>, run <code>home()</code>, and send back what it returns". <code>/</code> on its own is the "root" path, the front page.</li>
+<li><strong><code>app.run()</code></strong> starts Flask's built-in development server, which listens for requests. The line <code>if __name__ == "__main__":</code> means "only do this when the file is run directly with <code>python hello.py</code>", not when another program imports it. That difference matters in Part 9.</li>
+</ol>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>python hello.py</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code> * Serving Flask app 'hello'
+ * Debug mode: off
+WARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.
+ * Running on http://127.0.0.1:5000
+Press CTRL+C to quit
+127.0.0.1 - - [09/Dec/2026 22:04:27] "GET / HTTP/1.1" 200 -</code></pre></div>
+<p>The server prints a few lines and waits. (The last line appeared when the request below arrived: it's the server's log of that request, with the status <code>200</code>.) Notice it says <code>Running on http://127.0.0.1:5000</code>: with no <code>host</code> given, <code>app.run()</code> listens only on <code>127.0.0.1</code>, "this computer only". That's fine on your laptop; <mark class="hl">inside a container, as Article 5 showed, it locks everyone out</mark>. Port 5000 is Flask's default. From a second terminal:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s http://localhost:5000/</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>Hello, my model is alive!</code></pre></div>
+<p>Opening <code>http://localhost:5000</code> in a browser shows the same text. Stop the server with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+<h3 class="step-heading">Step 3.1 — the flask command and debug mode</h3>
+<p>Flask also has its own command for starting the development server, and its documentation recommends it while you develop. Its <code>--debug</code> option switches on <strong>debug mode</strong>:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>flask --app hello run --debug</code></pre></div>
+<p><code>--app hello</code> tells Flask which file holds the app (<code>hello.py</code>, without the <code>.py</code>). Leave it running, check the page once with <code>curl</code>, then open <code>hello.py</code> in your editor, change the message to <code>"Hello again: the server reloaded by itself!"</code>, save, and run curl again:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s http://localhost:5000/</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>Hello, my model is alive!
+Hello again: the server reloaded by itself!</code></pre></div>
+<p>The new message appeared without restarting anything by hand. Here is the server's side of the story:</p>
+<div class="output-card solo" data-label="What you will see"><pre><code> * Serving Flask app 'hello'
+ * Debug mode: on
+WARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.
+ * Running on http://127.0.0.1:5000
+Press CTRL+C to quit
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 787-729-155
+127.0.0.1 - - [09/Dec/2026 22:04:29] "GET / HTTP/1.1" 200 -
+ * Detected change in '/home/you/flask-practice/hello.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 553-200-255
+127.0.0.1 - - [09/Dec/2026 22:04:31] "GET / HTTP/1.1" 200 -</code></pre></div>
+<ul>
+<li><code>Debug mode: on</code>, and <code>Debugger is active!</code>: if your code crashes, the error page in the browser shows the full traceback, and even lets you type Python commands at the point of the crash.</li>
+<li><code>Detected change in … hello.py, reloading</code>: the <em>reloader</em> noticed you saved the file and restarted the server. That's what saves you from stopping and starting it by hand after every edit.</li>
+<li>The <code>Debugger PIN</code> is a password that protects that in-browser console. It changes on each restart.</li>
+</ul>
+<blockquote><p><mark class="hl"><strong>Never switch on debug mode on a computer others can reach.</strong></mark> The in-browser console lets anyone who gets past the PIN run any Python code on your machine. Debug mode is for your own computer, while you develop.</p></blockquote>
+<p>Stop the server with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+<hr/>
+<h2 id="part-4" style="--acc:var(--violet)"><span class="h-icon"><svg class="icon"><use href="#icon-plug"></use></svg></span><span>Part 4: Routes and methods</span></h2>
+<p>An ML API usually needs just two routes: a health check and a prediction. Replace <code>hello.py</code> with this version:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>from flask import Flask, request
 
 app = Flask(__name__)
 
-<span class="c"># a health-check endpoint (GET) — confirms the API is running</span>
+@app.route("/")
+def home():
+    return "Hello, my model is alive!"
+
+# answers GET requests only
 @app.route("/health", methods=["GET"])
 def health():
     return "OK"
 
-<span class="c"># a prediction endpoint (POST) — does the actual ML work</span>
+# answers POST requests only
 @app.route("/predict", methods=["POST"])
 def predict():
-    return "prediction goes here"</code></pre>
-<p><code>@app.route("/health", methods=["GET"])</code> defines an endpoint at <code>/health</code> that only responds to GET; <code>@app.route("/predict", methods=["POST"])</code> defines one at <code>/predict</code> that only responds to POST. The <code>methods=[...]</code> list is what restricts this. Leave it off, and Flask assumes GET only.</p>
-<p>Why bother with a <code>/health</code> endpoint? In real deployments, monitoring systems and container orchestrators, Kubernetes, Docker's own health checks, periodically ping it to confirm your service is alive. It's a tiny endpoint, but a genuine professional standard, exactly what Article 5 used.</p>
-<p><em>Analogy: <code>/health</code> is the "are you open?" sign customers can check. <code>/predict</code> is the actual service counter where the real work happens.</em></p>
+    data = request.get_json()          # the JSON the client sent, as a dictionary
+    return f"Received age={data['age']}, chol={data['chol']}"</code></pre></div>
+<p>The new part is <code>methods=[…]</code>. It lists which HTTP methods a route accepts. <code>/health</code> accepts only GET; <code>/predict</code> accepts only POST. If you leave <code>methods</code> out, as for <code>/</code>, Flask accepts GET. This version has no <code>app.run()</code> at the bottom, because we start it with the <code>flask</code> command (this time without <code>--debug</code>, so errors look the way they would for a real user):</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>flask --app hello run</code></pre></div>
+<p>From the second terminal, the health check works:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s http://localhost:5000/health</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>OK</code></pre></div>
+<p>Why have a <code>/health</code> route at all? Because tools ask it regularly whether your service is alive. You already used one: the <code>HEALTHCHECK</code> in Article 5's Dockerfile called <code>/health</code> every 10 seconds. It's tiny, but every real service has one.</p>
+<h3 class="step-heading">Step 4.1 — a path that doesn't exist: 404</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s -i http://localhost:5000/nothing-here</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>HTTP/1.1 404 NOT FOUND
+Server: Werkzeug/3.1.9 Python/3.13.18
+Date: Wed, 09 Dec 2026 16:34:32 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 207
+Connection: close
 
-<hr>
+&lt;!doctype html&gt;
+&lt;html lang=en&gt;
+&lt;title&gt;404 Not Found&lt;/title&gt;
+&lt;h1&gt;Not Found&lt;/h1&gt;
+&lt;p&gt;The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.&lt;/p&gt;</code></pre></div>
+<p>(<code>-i</code> shows the status line and headers, as in Article 5.) No route matches <code>/nothing-here</code>, so Flask answers <code>404 NOT FOUND</code>, with a small web page as the body (<code>Content-Type: text/html</code>).</p>
+<h3 class="step-heading">Step 4.2 — the right path, the wrong method: 405</h3>
+<p>Typing an address in a browser always sends GET. Let's send GET to <code>/predict</code>, which only accepts POST:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s -i http://localhost:5000/predict</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>HTTP/1.1 405 METHOD NOT ALLOWED
+Server: Werkzeug/3.1.9 Python/3.13.18
+Date: Wed, 09 Dec 2026 16:34:32 GMT
+Content-Type: text/html; charset=utf-8
+Allow: OPTIONS, POST
+Content-Length: 153
+Connection: close
 
-<h2><small>Part 5</small>Handling input: JSON requests</h2>
-<p>For ML, clients send input as JSON, a simple, universal text format that looks like a Python dictionary. One patient's data:</p>
-<pre><code>{
-  "age": 63,
-  "sex": 1,
-  "cp": 3,
-  "trestbps": 145,
-  "chol": 233
-}</code></pre>
+&lt;!doctype html&gt;
+&lt;html lang=en&gt;
+&lt;title&gt;405 Method Not Allowed&lt;/title&gt;
+&lt;h1&gt;Method Not Allowed&lt;/h1&gt;
+&lt;p&gt;The method is not allowed for the requested URL.&lt;/p&gt;</code></pre></div>
+<p><code>405 METHOD NOT ALLOWED</code>. Note the helpful header <code>Allow: OPTIONS, POST</code>, which lists what <em>is</em> allowed. (Flask adds <code>OPTIONS</code> to every route by itself; it lets clients ask which methods a route accepts.) <mark class="hl">This is why you can't test <code>/predict</code> by opening it in a browser.</mark></p>
+<hr/>
+<h2 id="part-5" style="--acc:var(--pink)"><span class="h-icon"><svg class="icon"><use href="#icon-plug"></use></svg></span><span>Part 5: Reading JSON from a request</span></h2>
+<p>Clients send a patient's data as <strong>JSON</strong>, a text format for data that looks very much like a Python dictionary: <code>{"age": 63, "chol": 233}</code>. In <code>hello.py</code>, the <code>predict()</code> function reads it with:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>data = request.get_json()</code></pre></div>
+<p><code>request</code> is an object Flask provides (imported with <code>from flask import request</code>). Inside a route function, it always holds the request that's being answered right now: its method, headers and body. <code>get_json()</code> reads the body, checks that it's JSON, and <mark class="hl">turns it into a normal Python dictionary</mark>. From then on, <code>data["age"]</code> works as with any dictionary.</p>
+<h3 class="step-heading">Step 5.1 — a correct request</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s -X POST http://localhost:5000/predict -H 'Content-Type: application/json' -d '{"age": 63, "chol": 233}'</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>Received age=63, chol=233</code></pre></div>
+<p>Here the JSON is typed straight after <code>-d</code>, inside single quotes, instead of coming from a file.</p>
+<h3 class="step-heading">Step 5.2 — three ways it goes wrong</h3>
+<p><strong>Forgetting the Content-Type header.</strong> Same data, no <code>-H</code>:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s -i -X POST http://localhost:5000/predict -d '{"age": 63, "chol": 233}'</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>HTTP/1.1 415 UNSUPPORTED MEDIA TYPE
+Server: Werkzeug/3.1.9 Python/3.13.18
+Date: Wed, 09 Dec 2026 16:34:32 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 215
+Connection: close
 
-<h3>Reading JSON in Flask</h3>
-<p>Flask gives you a <code>request</code> object holding everything about the incoming request:</p>
-<pre><code>from flask import Flask, request
+&lt;!doctype html&gt;
+&lt;html lang=en&gt;
+&lt;title&gt;415 Unsupported Media Type&lt;/title&gt;
+&lt;h1&gt;Unsupported Media Type&lt;/h1&gt;
+&lt;p&gt;Did not attempt to load JSON data because the request Content-Type was not &amp;#39;application/json&amp;#39;.&lt;/p&gt;</code></pre></div>
+<p><code>415 UNSUPPORTED MEDIA TYPE</code>. Without the header, curl labels the data as a web form, not JSON. <code>get_json()</code> refuses to guess, and the message says exactly why. ("Media type" is the formal name for what <code>Content-Type</code> describes.) <mark class="hl">This is the most common mistake when people first call an API.</mark></p>
+<p><strong>Broken JSON.</strong> The data stops in the middle:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s -i -X POST http://localhost:5000/predict -H 'Content-Type: application/json' -d '{"age": 63, "chol": '</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>HTTP/1.1 400 BAD REQUEST
+Server: Werkzeug/3.1.9 Python/3.13.18
+Date: Wed, 09 Dec 2026 16:34:32 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 167
+Connection: close
+
+&lt;!doctype html&gt;
+&lt;html lang=en&gt;
+&lt;title&gt;400 Bad Request&lt;/title&gt;
+&lt;h1&gt;Bad Request&lt;/h1&gt;
+&lt;p&gt;The browser (or proxy) sent a request that this server could not understand.&lt;/p&gt;</code></pre></div>
+<p><code>400 BAD REQUEST</code>: the label said JSON, but the body couldn't be read as JSON.</p>
+<p><strong>Valid JSON, but a value missing.</strong> Only <code>age</code>:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s -i -X POST http://localhost:5000/predict -H 'Content-Type: application/json' -d '{"age": 63}'</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>HTTP/1.1 500 INTERNAL SERVER ERROR
+Server: Werkzeug/3.1.9 Python/3.13.18
+Date: Wed, 09 Dec 2026 16:34:32 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 265
+Connection: close
+
+&lt;!doctype html&gt;
+&lt;html lang=en&gt;
+&lt;title&gt;500 Internal Server Error&lt;/title&gt;
+&lt;h1&gt;Internal Server Error&lt;/h1&gt;
+&lt;p&gt;The server encountered an internal error and was unable to complete your request. Either the server is overloaded or there is an error in the application.&lt;/p&gt;</code></pre></div>
+<p><code>500 INTERNAL SERVER ERROR</code>. Notice the difference: <mark class="hl">this time the <em>client</em> made the mistake, but the <em>server</em> crashed and took the blame</mark>. The client gets a vague message and no idea what to fix. The server's terminal shows what really happened:</p>
+<div class="output-card solo" data-label="What you will see"><pre><code>  File "/home/you/flask-practice/hello.py", line 18, in predict
+    return f"Received age={data['age']}, chol={data['chol']}"
+                                               ~~~~^^^^^^^^
+KeyError: 'chol'
+127.0.0.1 - - [09/Dec/2026 22:04:32] "POST /predict HTTP/1.1" 500 -</code></pre></div>
+<p>That's the end of the <strong>traceback</strong>: Python's error report. Read it from the bottom: a <code>KeyError: 'chol'</code>, because <code>data['chol']</code> asked for a key that wasn't there, on line 18 of <code>hello.py</code>. The lines above it (not shown) are Flask's own code, which called our function. This is exactly why Article 5's <code>app.py</code> checks for missing values itself and answers with a clear 400: <mark class="hl">a client mistake should get a client error, with a message that says what to fix</mark>.</p>
+<p>Stop the server.</p>
+<hr/>
+<h2 id="part-6" style="--acc:var(--mint)"><span class="h-icon"><svg class="icon"><use href="#icon-plug"></use></svg></span><span>Part 6: Sending JSON back</span></h2>
+<p>Replace <code>hello.py</code> once more:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>import numpy as np
+from flask import Flask, jsonify, request
 
 app = Flask(__name__)
 
-@app.route("/predict", methods=["POST"])
-def predict():
-    <span class="c"># get the JSON data the client sent</span>
-    data = request.get_json()
+@app.route("/health", methods=["GET"])
+def health():
+    return jsonify({"status": "ok"})          # a JSON response, status 200
 
-    <span class="c"># now 'data' is a plain Python dictionary</span>
-    age = data["age"]
-    chol = data["chol"]
-
-    return f"Received age={age}, chol={chol}"</code></pre>
-<p>The key line is <code>data = request.get_json()</code>: it takes the raw JSON and converts it into a normal Python dictionary, which you handle like any other dictionary from there.</p>
-<p><em>Analogy: the waiter takes the customer's written order (JSON) and reads it out loud in a form the chef understands (a Python dictionary).</em></p>
-<blockquote><p>You do need <code>from flask import request</code> to use this. The <code>request</code> object is automatically available inside your route functions, representing whichever request is currently coming in.</p></blockquote>
-
-<hr>
-
-<h2><small>Part 6</small>Sending output: JSON responses</h2>
-<p>Send predictions back as JSON too. Flask's <code>jsonify</code> function does this cleanly, turning a Python dictionary into a proper JSON response.</p>
-<pre><code>from flask import Flask, request, jsonify
-
-app = Flask(__name__)
+@app.route("/plain-dict", methods=["GET"])
+def plain_dict():
+    return {"status": "ok"}                   # Flask turns a dict into JSON too
 
 @app.route("/predict", methods=["POST"])
 def predict():
     data = request.get_json()
+    if "age" not in data:
+        # a tuple: (body, status code)
+        return jsonify({"error": "age is missing"}), 400
+    return jsonify({"received_age": data["age"]})
 
-    <span class="c"># (model prediction logic would go here)</span>
-    prediction = 1
-    probability = 0.78
+@app.route("/numpy-float", methods=["GET"])
+def numpy_float():
+    return jsonify({"value": np.float64(0.831)})
 
-    <span class="c"># convert a Python dict into a JSON response</span>
-    return jsonify({
-        "prediction": prediction,
-        "probability": probability,
-        "interpretation": "Heart disease likely"
-    })</code></pre>
-<p>The key line is <code>return jsonify({...})</code>: build a Python dictionary with your results, and <code>jsonify</code> turns it into JSON any client can read.</p>
-<p><em>Analogy: the chef plates the finished dish (jsonify) so it arrives presented the way the customer expects, rather than handed over in a messy pot.</em></p>
-<blockquote><p><strong>Why not just <code>return {...}</code>?</strong> Modern Flask does auto-convert a plain dictionary to JSON, so that often works too. But <code>jsonify</code> is explicit, handles edge cases like content-type headers correctly, and makes your intent clear. Use it.</p></blockquote>
+@app.route("/numpy-int", methods=["GET"])
+def numpy_int():
+    return jsonify({"value": np.int64(1)})</code></pre></div>
+<p>Start it with <code>flask --app hello run</code> and try each route.</p>
+<h3 class="step-heading">Step 6.1 — jsonify, or just a dictionary</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s -i http://localhost:5000/health
+curl -s -i http://localhost:5000/plain-dict</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.13.18
+Date: Wed, 09 Dec 2026 16:34:33 GMT
+Content-Type: application/json
+Content-Length: 16
+Connection: close
 
-<h3>A real gotcha: NumPy types</h3>
-<p>ML models often return NumPy types, <code>numpy.int64</code>, <code>numpy.float64</code>, instead of plain Python ones, and <code>jsonify</code> genuinely fails on these.<sup class="fn"><a href="#fn1">1</a></sup> Fix it by converting explicitly:</p>
-<pre><code>prediction = int(model.predict(input_df)[0])        <span class="c"># numpy.int64 → int</span>
-probability = float(model.predict_proba(input_df)[0][1])  <span class="c"># numpy.float64 → float</span></code></pre>
-<p>This is exactly why Article 5 wrapped the model's outputs in <code>int(...)</code> and <code>float(...)</code>. Now you know why: it's what makes them JSON-friendly.</p>
+{"status":"ok"}
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.13.18
+Date: Wed, 09 Dec 2026 16:34:33 GMT
+Content-Type: application/json
+Content-Length: 16
+Connection: close
 
-<hr>
+{"status":"ok"}</code></pre></div>
+<p><code>jsonify({...})</code> turns a Python dictionary into a JSON response, and sets the <code>Content-Type: application/json</code> header. <mark class="hl">Returning a plain dictionary does exactly the same</mark>: the two responses are identical. Modern Flask converts dictionaries (and lists) for you. We use <code>jsonify</code> in this series because it makes the intent obvious, and you'll see it in most Flask code.</p>
+<h3 class="step-heading">Step 6.2 — choosing the status code</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s -i -X POST http://localhost:5000/predict -H 'Content-Type: application/json' -d '{"chol": 233}'</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>HTTP/1.1 400 BAD REQUEST
+Server: Werkzeug/3.1.9 Python/3.13.18
+Date: Wed, 09 Dec 2026 16:34:33 GMT
+Content-Type: application/json
+Content-Length: 27
+Connection: close
 
-<h2><small>Part 7</small>The complete ML serving pattern</h2>
-<p>Now assemble the whole thing into the standard pattern you'll reuse for nearly every model you deploy.</p>
-<pre><code>"""app.py — The standard Flask pattern for serving an ML model."""
-from flask import Flask, request, jsonify
+{"error":"age is missing"}</code></pre></div>
+<p>A route returns <code>200</code> unless you say otherwise. <mark class="hl">To choose the code, return two things separated by a comma, the body and the code</mark>: <code>return jsonify({...}), 400</code>. (Python calls this pair a <em>tuple</em>.) Now the client gets a proper <code>400</code> with a JSON message, instead of a 500 crash. That's the pattern Article 5's <code>app.py</code> uses for missing values.</p>
+<h3 class="step-heading">Step 6.3 — the NumPy trap</h3>
+<p>scikit-learn models return their answers as NumPy values, not plain Python numbers. What happens if you put them straight into <code>jsonify</code>?</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s http://localhost:5000/numpy-float
+curl -s -i http://localhost:5000/numpy-int</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>{"value":0.831}
+HTTP/1.1 500 INTERNAL SERVER ERROR
+Server: Werkzeug/3.1.9 Python/3.13.18
+Date: Wed, 09 Dec 2026 16:34:33 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 265
+Connection: close
+
+&lt;!doctype html&gt;
+&lt;html lang=en&gt;
+&lt;title&gt;500 Internal Server Error&lt;/title&gt;
+&lt;h1&gt;Internal Server Error&lt;/h1&gt;
+&lt;p&gt;The server encountered an internal error and was unable to complete your request. Either the server is overloaded or there is an error in the application.&lt;/p&gt;</code></pre></div>
+<p>The NumPy decimal number (<code>np.float64</code>) went through fine, but the NumPy whole number (<code>np.int64</code>) crashed the server. The server's terminal says why:</p>
+<div class="output-card solo" data-label="What you will see"><pre><code>  File "/home/you/heart_disease_dvc/.venv/lib/python3.13/site-packages/flask/json/provider.py", line 121, in _default
+    raise TypeError(f"Object of type {type(o).__name__} is not JSON serializable")
+TypeError: Object of type int64 is not JSON serializable
+127.0.0.1 - - [09/Dec/2026 22:04:33] "GET /numpy-int HTTP/1.1" 500 -</code></pre></div>
+<p>"not JSON serializable" means "I don't know how to write this as JSON". The reason for the difference: NumPy's <code>float64</code> is built on Python's own <code>float</code>, so Python's JSON writer recognises it. NumPy's <code>int64</code> is not built on Python's <code>int</code>, so it doesn't. (Other NumPy types, like <code>float32</code>, fail too.) <mark class="hl"><code>model.predict()</code> returns <code>int64</code> values, so this crash is waiting for every Flask ML API.</mark> The fix is in Article 5's <code>app.py</code>: convert to plain Python types before building the answer.</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>prediction = int(model.predict(patient)[0])                 # numpy.int64 -&gt; int
+probability = float(model.predict_proba(patient)[0][1])     # numpy.float64 -&gt; float</code></pre></div>
+<p>Converting the probability isn't strictly needed, as you just saw, but it's a good habit: it works whatever NumPy type the model returns. Stop the server, and go back to the project folder with <code>cd ../heart_disease_dvc</code>.</p>
+<hr/>
+<h2 id="part-7" style="--acc:var(--orange)"><span class="h-icon"><svg class="icon"><use href="#icon-layers"></use></svg></span><span>Part 7: Article 5's app.py, line by line</span></h2>
+<p>You now know every piece. Here is Article 5's <code>app.py</code> again (with the improved docstring from Article 5, Step 6.2):</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>"""app.py: a small web API that serves the heart disease model from Article 3."""
+import os
+
 import joblib
 import pandas as pd
+from flask import Flask, jsonify, request
 
-<span class="c"># ── 1. Create the app ──────────────────────────────────</span>
-app = Flask(__name__)
-
-<span class="c"># ── 2. Load the model ONCE at startup ──────────────────</span>
-<span class="c"># This runs once when the server starts, NOT on every request.</span>
-model = joblib.load("models/model.pkl")
-
-<span class="c"># The exact feature names/order the model expects</span>
+# the 13 measurements, in the same order the model was trained on
 FEATURES = ["age", "sex", "cp", "trestbps", "chol", "fbs", "restecg",
             "thalach", "exang", "oldpeak", "slope", "ca", "thal"]
 
-<span class="c"># ── 3. Health check endpoint ───────────────────────────</span>
+# settings come from environment variables, with sensible defaults
+MODEL_PATH = os.environ.get("MODEL_PATH", "models/model.pkl")
+MODEL_VERSION = os.environ.get("MODEL_VERSION", "unknown")
+
+app = Flask(__name__)
+model = joblib.load(MODEL_PATH)   # load the model once, when the server starts
+
+
 @app.route("/health", methods=["GET"])
 def health():
-    return jsonify({"status": "healthy"})
+    """Report that the API is running, and which model version is loaded."""
+    return jsonify({"status": "ok", "model_version": MODEL_VERSION})
 
-<span class="c"># ── 4. Prediction endpoint ─────────────────────────────</span>
+
 @app.route("/predict", methods=["POST"])
 def predict():
-    <span class="c"># a) Read the incoming JSON</span>
-    data = request.get_json()
+    """Take one patient's 13 measurements as JSON and return a prediction."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "send a JSON object with the 13 measurements"}), 400
 
-    <span class="c"># b) Arrange it into the model's expected format</span>
-    input_df = pd.DataFrame([[data[f] for f in FEATURES]], columns=FEATURES)
+    missing = [name for name in FEATURES if data.get(name) is None]
+    if missing:
+        return jsonify({"error": "some measurements are missing", "missing": missing}), 400
 
-    <span class="c"># c) Get the prediction (convert numpy types to Python types)</span>
-    prediction = int(model.predict(input_df)[0])
-    probability = float(model.predict_proba(input_df)[0][1])
+    patient = pd.DataFrame([[data[name] for name in FEATURES]], columns=FEATURES)
+    prediction = int(model.predict(patient)[0])
+    probability = float(model.predict_proba(patient)[0][1])
 
-    <span class="c"># d) Send the result back as JSON</span>
     return jsonify({
-        "prediction": prediction,
-        "probability": round(probability, 4),
-        "interpretation": "Heart disease likely" if prediction == 1
-                          else "Heart disease unlikely"
+        "prediction": prediction,                        # 1 = heart disease, 0 = none
+        "probability_of_disease": round(probability, 3),
+        "model_version": MODEL_VERSION,
     })
 
-<span class="c"># ── 5. Start the server ────────────────────────────────</span>
+
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000)</code></pre>
-
-<h3>The design decision that matters most: load the model once</h3>
-<p><code>model = joblib.load("models/model.pkl")</code> sits at the top level, outside any function. That's deliberate. The right way, shown above, loads the model once when the server starts; every request afterward reuses it, fast. Load it inside the <code>predict()</code> function instead, and it reloads from disk on every single request, adding real delay and wasting memory. Don't do that.</p>
-<p><em>Analogy: you hire the chef once, when the restaurant opens, not fresh for every single order. Loading the model per request is like firing and rehiring the chef for every customer.</em></p>
-
-<h3>Why host="0.0.0.0"?</h3>
-<p>This came up in Article 5, and it matters especially inside Docker. <code>app.run()</code> with no host defaults to <code>127.0.0.1</code>, meaning the API is reachable only from the same machine, or the same container. Nothing outside can reach it. <code>host="0.0.0.0"</code> tells Flask to accept requests from any network interface, making it reachable from outside the container or machine.</p>
-<p><em>Analogy: <code>127.0.0.1</code> is a private intercom that only works inside your own house. <code>0.0.0.0</code> is a public phone line the outside world can actually call.</em></p>
-
-<hr>
-
-<h2><small>Part 8</small>Testing your API</h2>
-<p>Once your app is running (<code>python app.py</code>), you've got a few ways to test it.</p>
-
-<h3>Option A — curl</h3>
-<pre><code><span class="c"># health endpoint</span>
-curl http://localhost:5000/health
-
-<span class="c"># a prediction, sending JSON with -d</span>
-curl -X POST http://localhost:5000/predict \
-  -H "Content-Type: application/json" \
-  -d '{"age": 63, "sex": 1, "cp": 3, "trestbps": 145, "chol": 233, "fbs": 1, "restecg": 0, "thalach": 150, "exang": 0, "oldpeak": 2.3, "slope": 0, "ca": 0, "thal": 1}'</code></pre>
-<p><code>-X POST</code> sets the method; <code>-H "Content-Type: application/json"</code> tells the server what's coming; <code>-d '{...}'</code> is the actual JSON payload.</p>
-
-<h3>Option B — Python, the requests library</h3>
-<p>How another Python program would call your API:</p>
-<pre><code>import requests
-
-response = requests.post(
-    "http://localhost:5000/predict",
-    json={
-        "age": 63, "sex": 1, "cp": 3, "trestbps": 145, "chol": 233,
-        "fbs": 1, "restecg": 0, "thalach": 150, "exang": 0,
-        "oldpeak": 2.3, "slope": 0, "ca": 0, "thal": 1
-    }
-)
-
-print(response.json())
-<span class="c"># {'prediction': 1, 'probability': 0.78, 'interpretation': 'Heart disease likely'}</span></code></pre>
-<p>The <code>json={...}</code> argument sends your dictionary as JSON automatically; <code>response.json()</code> reads the reply back into a Python dictionary.</p>
-
-<h3>Option C — the browser, GET endpoints only</h3>
-<p>For GET endpoints like <code>/health</code>, just visit <code>http://localhost:5000/health</code> directly. POST endpoints can't be tested this way; typing a URL always sends GET.</p>
-
-<hr>
-
-<h2><small>Part 9</small>Production notes: why app.run() isn't enough</h2>
-<p>Something beginners often miss: run <code>python app.py</code> and Flask may print a warning like this:</p>
-<pre class="output"><code>WARNING: This is a development server. Do not use it in a production deployment.</code></pre>
-<p>Flask's built-in server is meant for development and testing only. It's single-threaded and isn't built to handle real traffic; enough simultaneous users will overwhelm it.<sup class="fn"><a href="#fn2">2</a></sup></p>
-
-<h3>The fix: a production server, Gunicorn</h3>
-<p>For real deployment, run your Flask app through a production-grade server like Gunicorn, short for Green Unicorn.<sup class="fn"><a href="#fn3">3</a></sup> Gunicorn runs multiple worker processes to handle many requests at once.</p>
-<pre><code>pip install gunicorn
-
-<span class="c"># run with 4 worker processes</span>
-<span class="c"># "app:app" means: in app.py, use the object named 'app'</span>
-gunicorn --workers 4 --bind 0.0.0.0:5000 app:app</code></pre>
-<p><code>--workers 4</code> runs 4 parallel processes handling concurrent requests; <code>--bind 0.0.0.0:5000</code> listens on port 5000, reachable from outside; <code>app:app</code> follows the pattern <code>filename:flask_object_name</code>.</p>
-
-<figure>
-<svg viewBox="0 0 640 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram comparing app.run(), a single process handling one request at a time, with Gunicorn running four worker processes in parallel, each capable of handling a request simultaneously.">
-  <style> .box{fill:#F5F5F3;stroke:#1C1C1C;stroke-width:1;} .boxd{fill:#E7F1EE;stroke:#1B6B5C;stroke-width:1;} .lbl{font-family:'Inter',sans-serif;font-size:11.5px;font-weight:600;fill:#1C1C1C;} .hd{font-family:'Inter',sans-serif;font-size:13px;font-weight:700;} .cap{font-family:'Inter',sans-serif;font-size:11px;fill:#6B6B6B;} </style>
-
-  <text x="130" y="20" text-anchor="middle" class="hd">app.run()</text>
-  <rect x="60" y="40" width="140" height="50" rx="8" class="box"/>
-  <text x="130" y="70" text-anchor="middle" class="lbl">1 process</text>
-  <text x="130" y="115" text-anchor="middle" class="cap">requests wait in line</text>
-
-  <text x="480" y="20" text-anchor="middle" class="hd">gunicorn --workers 4</text>
-  <rect x="335" y="40" width="80" height="40" rx="6" class="boxd"/><text x="375" y="64" text-anchor="middle" class="lbl">worker</text>
-  <rect x="425" y="40" width="80" height="40" rx="6" class="boxd"/><text x="465" y="64" text-anchor="middle" class="lbl">worker</text>
-  <rect x="335" y="88" width="80" height="40" rx="6" class="boxd"/><text x="375" y="112" text-anchor="middle" class="lbl">worker</text>
-  <rect x="425" y="88" width="80" height="40" rx="6" class="boxd"/><text x="465" y="112" text-anchor="middle" class="lbl">worker</text>
-  <text x="420" y="150" text-anchor="middle" class="cap">4 requests handled at once</text>
-</svg>
-<figcaption>Fig. 3 — app.run() is one waiter; Gunicorn is a full waitstaff</figcaption>
-</figure>
-
-<p><em>Analogy: <code>app.run()</code> is a single waiter serving one table at a time, fine for practicing at home. Gunicorn is a full waitstaff serving many tables at once, what you actually need once the restaurant is open to the public.</em></p>
-
-<h3>Connecting back to Docker</h3>
-<p>Article 5's Dockerfile ended with <code>CMD ["python", "app.py"]</code> for simplicity. For production, swap that line for Gunicorn:</p>
-<pre><code><span class="c"># development (Article 5)</span>
-CMD ["python", "app.py"]
-
-<span class="c"># production</span>
-CMD ["gunicorn", "--workers", "4", "--bind", "0.0.0.0:5000", "app:app"]</code></pre>
-<p>Add <code>gunicorn</code> to <code>requirements.txt</code> too. Everything else in the Dockerfile stays the same. One line takes your containerized model from "works for testing" to "ready for real traffic."</p>
-
-<hr>
-
-<h2>Summary</h2>
-<p>You now know enough Flask to deploy any ML model. Models need it to turn an unusable file into something any program can call, the waiter and service window. Flask itself runs on a three-step pattern: create the app, define routes, run the server, all built on the same request-response cycle every API follows. GET handles checks, POST handles predictions. <code>request.get_json()</code> reads input; <code>jsonify()</code> sends output, and numpy types need wrapping in <code>int()</code>/<code>float()</code> first. The full serving pattern loads the model once at startup, never per request. You can test with curl, Python's requests library, or a browser for GET endpoints, and you know why <code>app.run()</code> alone isn't enough in production, and how Gunicorn fixes that.</p>
-
+    # host="0.0.0.0" accepts connections from outside the container (see Part 5)
+    app.run(host="0.0.0.0", port=5000)</code></pre></div>
+<div class="table-wrap">
 <table>
-<thead><tr><th>Tool</th><th>Role</th><th>Article</th></tr></thead>
+<thead><tr><th>Lines</th><th>What they do</th><th>Where you learned it</th></tr></thead>
 <tbody>
-<tr><td>Git / GitHub</td><td>Version and share code</td><td>1, 2</td></tr>
-<tr><td>DVC</td><td>Version data and models</td><td>3</td></tr>
-<tr><td>Flask</td><td>Wrap the model in an API</td><td>6 (this one)</td></tr>
-<tr><td>Docker</td><td>Package the API and environment</td><td>4, 5</td></tr>
+<tr><td><code>FEATURES = […]</code></td><td>The 13 column names, in the order the model was trained on</td><td>Article 3 (columns), Article 5</td></tr>
+<tr><td><code>os.environ.get(…)</code></td><td>Settings from environment variables, with defaults</td><td>Article 4, Part 8</td></tr>
+<tr><td><code>app = Flask(__name__)</code></td><td>Create the app</td><td>Part 3</td></tr>
+<tr><td><code>model = joblib.load(…)</code></td><td>Load the model once, when the app starts</td><td>This part, below</td></tr>
+<tr><td><code>@app.route("/health", methods=["GET"])</code></td><td>Health route, GET only</td><td>Part 4</td></tr>
+<tr><td><code>request.get_json(silent=True)</code></td><td>Read the JSON body; <code>silent=True</code> returns <code>None</code> instead of a 400/415 error page, so we can answer with our own JSON message</td><td>Part 5</td></tr>
+<tr><td><code>return jsonify({…}), 400</code></td><td>A clear error for the client, with the right code</td><td>Part 6</td></tr>
+<tr><td><code>pd.DataFrame([[…]], columns=FEATURES)</code></td><td>One-row table, with the names the model expects</td><td>Article 5</td></tr>
+<tr><td><code>int(…)</code>, <code>float(…)</code></td><td>Turn NumPy values into JSON-friendly Python values</td><td>Part 6</td></tr>
+<tr><td><code>app.run(host="0.0.0.0", port=5000)</code></td><td>Start the development server, reachable from outside a container</td><td>Part 3, Article 5</td></tr>
 </tbody>
 </table>
-
-<p>The natural flow: write model code, versioned with Git; track datasets and trained models with DVC; wrap the model in an API with Flask; package the whole thing into a portable container with Docker, running identically anywhere, served in production by Gunicorn.</p>
-
-<p>Worth exploring next: FastAPI, a modern alternative to Flask with automatic input validation and interactive docs, increasingly the default for ML APIs, which is exactly where this series goes next; Pydantic, for validating incoming requests so bad input fails cleanly instead of crashing; proper request validation and error handling; batch predictions for handling many records in one request; and authentication, protecting your API with keys or tokens before it's public.</p>
-
-<p>You can now take a trained model and turn it into a live, callable service, the last bridge between "I built a model" and "people can actually use it."</p>
-
 </div>
-</article>
+<h3>The most important design choice: load the model once</h3>
+<p><code>model = joblib.load(MODEL_PATH)</code> sits at the top level of the file, outside any function. <mark class="hl">Python runs top-level code once, when the app starts.</mark> Every request afterwards reuses the same loaded model. How much does that matter? This little script measures it. Create <code>load_vs_predict.py</code> in the project folder:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>"""load_vs_predict.py: how long does loading the model take, compared with one prediction?"""
+import json
+import time
 
-<footer>
-<p id="fn1">1. Reproduced directly: an unwrapped <code>numpy.int64</code> passed to <code>jsonify()</code> throws a real 500 Internal Server Error in a live Flask app. Wrapping it in <code>int()</code> fixes it cleanly, confirmed the same way.</p>
-<p id="fn2">2. Confirmed via Flask/Werkzeug's own behavior and current deployment guidance: the built-in development server is single-threaded and explicitly unsuited to production traffic.</p>
-<p id="fn3">3. Confirmed directly from Gunicorn's own project description: "Gunicorn 'Green Unicorn' is a Python WSGI HTTP Server for UNIX."</p>
-<p>MLOps for ML practitioners &middot; Article 6 of the series</p>
+import joblib
+import pandas as pd
+
+FEATURES = ["age", "sex", "cp", "trestbps", "chol", "fbs", "restecg",
+            "thalach", "exang", "oldpeak", "slope", "ca", "thal"]
+patient = json.load(open("examples/patient2.json"))
+row = pd.DataFrame([[patient[name] for name in FEATURES]], columns=FEATURES)
+
+start = time.perf_counter()
+model = joblib.load("models/model.pkl")
+load_ms = (time.perf_counter() - start) * 1000
+
+start = time.perf_counter()
+model.predict_proba(row)
+predict_ms = (time.perf_counter() - start) * 1000
+
+print(f"Loading the model: {load_ms:.1f} ms")
+print(f"One prediction:    {predict_ms:.1f} ms")</code></pre></div>
+<p><code>time.perf_counter()</code> reads a precise clock; the difference between two readings, times 1000, is the time in milliseconds (ms, thousandths of a second).</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>python load_vs_predict.py</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>Loading the model: 747.2 ms
+One prediction:    42.0 ms</code></pre></div>
+<p>Loading took 747 ms; one prediction took 42 ms. (The load time includes Python importing scikit-learn for the first time, which also happens only once.) If <code>joblib.load</code> were inside <code>predict()</code>, every single request would pay that cost again: roughly 18 times slower. In the kitchen picture, you hire the chef once, when the restaurant opens, not again for every order. You can delete the script now: <code>rm load_vs_predict.py</code>.</p>
+<hr/>
+<h2 id="part-8" style="--acc:var(--sky)"><span class="h-icon"><svg class="icon"><use href="#icon-check"></use></svg></span><span>Part 8: Testing the API</span></h2>
+<p>There are three ways to check an API by hand, and one way to check it automatically. Start the API (<code>python app.py</code>) for the first two.</p>
+<h3 class="step-heading">Step 8.1 — by hand: curl and the browser</h3>
+<p>You've used <code>curl</code> throughout. A browser also works, but only for GET routes such as <code>http://localhost:5000/health</code>, since typing an address always sends GET (Step 4.2).</p>
+<h3 class="step-heading">Step 8.2 — from another Python program</h3>
+<p>This is how another team's Python code would call your model. Install <code>requests</code>, the standard library for making web requests from Python:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>pip install requests==2.34.2</code></pre></div>
+<p>Create <code>client.py</code> in the project folder:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>"""client.py: call the heart disease API from another Python program."""
+import json
+
+import requests
+
+with open("examples/patient2.json") as f:
+    patient = json.load(f)
+
+response = requests.post("http://localhost:5000/predict", json=patient, timeout=10)
+
+print("Status code:", response.status_code)
+print("Answer:", response.json())</code></pre></div>
+<ul>
+<li><code>requests.post(address, json=patient)</code> sends a POST request. The <code>json=</code> argument turns the dictionary into JSON <em>and</em> adds the <code>Content-Type: application/json</code> header for you, so no 415 surprises.</li>
+<li><code>timeout=10</code> gives up after 10 seconds instead of waiting forever if the API doesn't answer. <mark class="hl">Always set one when calling another service.</mark></li>
+<li><code>response.status_code</code> is the status code, and <code>response.json()</code> turns the JSON body back into a dictionary.</li>
+</ul>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>python client.py</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>Status code: 200
+Answer: {'model_version': 'unknown', 'prediction': 1, 'probability_of_disease': 0.831}</code></pre></div>
+<p>Patient 2 again, with the same answer as in Article 5. Stop the server.</p>
+<h3 class="step-heading">Step 8.3 — automatic tests with pytest</h3>
+<p>Checking by hand is fine once. But every time you change <code>app.py</code>, you'd have to repeat every check: health, a good patient, a missing value, bad data. <mark class="hl">Automatic tests do that for you in a second</mark>, and in Article 11 a server will run them every time you push to GitHub.</p>
+<p>A <strong>test</strong> is a small function whose name starts with <code>test_</code>, and which checks something with <code>assert</code>. (<code>assert x == y</code> does nothing if it's true, and stops with an error if it isn't.) <strong>pytest</strong> finds and runs all such functions. Install it:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>pip install pytest==9.2.0</code></pre></div>
+<p>Make a <code>tests</code> folder in the project and create <code>tests/test_app.py</code>:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>"""tests/test_app.py: automatic checks for the heart disease API."""
+import json
+
+from app import app
+
+# Flask's test client sends requests straight to the app, without a server
+client = app.test_client()
+
+
+def load_patient(name):
+    with open(f"examples/{name}.json") as f:
+        return json.load(f)
+
+
+def test_health_says_ok():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "ok"
+
+
+def test_predict_returns_a_valid_answer():
+    response = client.post("/predict", json=load_patient("patient2"))
+    assert response.status_code == 200
+    answer = response.get_json()
+    assert answer["prediction"] in (0, 1)
+    assert 0 &lt;= answer["probability_of_disease"] &lt;= 1
+
+
+def test_missing_values_are_reported():
+    response = client.post("/predict", json=load_patient("incomplete"))
+    assert response.status_code == 400
+    assert "thalach" in response.get_json()["missing"]
+
+
+def test_text_instead_of_json_is_rejected():
+    response = client.post("/predict", data="hello")
+    assert response.status_code == 400</code></pre></div>
+<ul>
+<li><code>from app import app</code> imports our Flask app from <code>app.py</code>. The model loads, but no server starts, because <code>app.run()</code> is inside the <code>if __name__ == "__main__":</code> block.</li>
+<li><code>app.test_client()</code> is Flask's <strong>test client</strong>: <mark class="hl">it sends pretend requests straight into the app, with no server and no network</mark>. <code>client.get(…)</code> and <code>client.post(…, json=…)</code> work much like <code>requests</code>.</li>
+<li>Each test checks one behaviour, and its name says which. When a test fails, the name tells you what broke.</li>
+</ul>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>python -m pytest -v</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>===================================== test session starts ======================================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /home/you/heart_disease_dvc/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/you/heart_disease_dvc
+plugins: platformdirs-4.14.10, hydra-core-1.3.8
+collecting ... collected 4 items
+
+tests/test_app.py::test_health_says_ok PASSED                                            [ 25%]
+tests/test_app.py::test_predict_returns_a_valid_answer PASSED                            [ 50%]
+tests/test_app.py::test_missing_values_are_reported PASSED                               [ 75%]
+tests/test_app.py::test_text_instead_of_json_is_rejected PASSED                          [100%]
+
+====================================== 4 passed in 1.33s =======================================</code></pre></div>
+<p><code>-v</code> ("verbose") lists each test. Four tests, all <code>PASSED</code>, in about a second. We run pytest through <code>python -m</code> because that way Python can find <code>app.py</code> in the current folder when the tests import it. (The <code>plugins</code> line lists extras pytest found installed, here ones that came with DVC; you can ignore it.) Change <code>app.py</code> in a way that breaks something, say, remove the missing-values check, and run pytest again: you'll see which test fails, and why. Then undo the change.</p>
+<hr/>
+<h2 id="part-9" style="--acc:var(--violet)"><span class="h-icon"><svg class="icon"><use href="#icon-rocket"></use></svg></span><span>Part 9: Production: Gunicorn instead of app.run()</span></h2>
+<h3>What's wrong with the development server?</h3>
+<p>Flask's documentation is direct about it: the development server is for local development only, and it isn't designed to be particularly efficient, stable or secure.<sup class="fn"><a href="#fn1">1</a></sup> It's convenient on your laptop, with its reloader and debugger, but it hasn't had the work that goes into a server facing real traffic and real attackers. (You may read that it can only handle one request at a time. That used to be true, but it has handled requests in parallel threads by default for years. <mark class="hl">Speed isn't the main point; reliability and safety are.</mark>)</p>
+<h3>WSGI, and why any server can run Flask</h3>
+<p>Flask apps follow a standard called <strong>WSGI</strong> (Web Server Gateway Interface), which defines how a Python web app and a web server talk. Because of it, <mark class="hl">you can run the same <code>app.py</code>, unchanged, under any WSGI server</mark>. <strong>Gunicorn</strong> ("Green Unicorn") is the most common one for Flask on Linux.</p>
+<h3 class="step-heading">Step 9.1 — run the API with Gunicorn</h3>
+<p><mark class="hl">Gunicorn does not support Windows</mark>; it runs on Linux and macOS, and on Windows inside WSL or Docker.<sup class="fn"><a href="#fn2">2</a></sup> If you're on Windows, read this step, then do Step 9.2, where it runs inside Docker. (For running a Flask app directly on Windows, Flask's documentation suggests a different server, Waitress.) On Linux or macOS:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>pip install gunicorn==27.0.1
+gunicorn --workers 2 --bind 0.0.0.0:5000 app:app</code></pre></div>
+<ul>
+<li><code>app:app</code> means "in the file <code>app.py</code>, use the object called <code>app</code>": <em>file</em>:<em>object</em>. Gunicorn imports the file, so the <code>if __name__ == "__main__":</code> block, with <code>app.run()</code>, never runs. <mark class="hl">Gunicorn takes over that job.</mark></li>
+<li><code>--bind 0.0.0.0:5000</code> listens on every network address, port 5000, exactly like <code>host="0.0.0.0"</code> did.</li>
+<li><code>--workers 2</code> starts two <strong>workers</strong>: two separate copies of the app, so two requests can be handled at the same moment.</li>
+</ul>
+<p>Send it a prediction from the second terminal:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s -X POST http://localhost:5000/predict -H 'Content-Type: application/json' -d @examples/patient2.json</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>{"model_version":"unknown","prediction":1,"probability_of_disease":0.831}</code></pre></div>
+<p>Same answer, different server. Here's Gunicorn's log, including what it printed when we stopped it with <kbd>Ctrl</kbd>+<kbd>C</kbd>:</p>
+<div class="output-card solo" data-label="What you will see"><pre><code>[2026-12-09 22:04:40 +0530] [948] [INFO] Starting gunicorn 27.0.1
+[2026-12-09 22:04:40 +0530] [948] [INFO] Listening at: http://0.0.0.0:5000 (948)
+[2026-12-09 22:04:40 +0530] [948] [INFO] Using worker: sync
+[2026-12-09 22:04:40 +0530] [949] [INFO] Booting worker with pid: 949
+[2026-12-09 22:04:41 +0530] [950] [INFO] Booting worker with pid: 950
+[2026-12-09 22:04:41 +0530] [948] [INFO] Control socket listening at /home/you/.gunicorn/gunicorn.ctl
+[2026-12-09 22:04:43 +0530] [948] [INFO] Handling signal: int
+[2026-12-09 22:04:43 +0530] [950] [INFO] Worker exiting (pid: 950)
+[2026-12-09 22:04:43 +0530] [948] [INFO] Shutting down: Master</code></pre></div>
+<p>The number in the second pair of brackets is a process ID. Process 948 is the <strong>master</strong>: it doesn't answer requests itself, but starts the workers (949 and 950), watches them, and replaces any that crash. The <code>Control socket</code> line is a newer Gunicorn feature for managing a running server; you can ignore it. On <kbd>Ctrl</kbd>+<kbd>C</kbd> (signal "int"), the master told its workers to finish and exit, then shut down itself.</p>
+<h3>How many workers?</h3>
+<p>Each worker is a full copy of your app, <mark class="hl"><em>including its own copy of the model</em></mark>. While Gunicorn was running, this Linux command listed its processes and how much memory each used (<code>RSS</code>, in kilobytes):</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>ps -o pid,ppid,rss,args -C gunicorn</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>  PID  PPID   RSS COMMAND
+  948   875 28356 /home/you/heart_disease_dvc/.venv/bin/python3 /home/you/heart_disease_dvc/.venv/bin/gunicorn --workers 2 --bind 0.0.0.0:
+  949   948 169028 /home/you/heart_disease_dvc/.venv/bin/python3 /home/you/heart_disease_dvc/.venv/bin/gunicorn --workers 2 --bind 0.0.0.0
+  950   948 166496 /home/you/heart_disease_dvc/.venv/bin/python3 /home/you/heart_disease_dvc/.venv/bin/gunicorn --workers 2 --bind 0.0.0.0</code></pre></div>
+<p>The master (whose parent, <code>PPID</code>, is your terminal) uses about 28 MB; each worker, which loaded scikit-learn, pandas and the model, uses about 165 MB. Two workers cost about twice the memory of one. For our small random forest that's fine, but a deep learning model can take gigabytes, and four workers would mean four copies.</p>
+<p>Gunicorn's documentation suggests starting with <code>(2 × number of processor cores) + 1</code> workers, then adjusting.<sup class="fn"><a href="#fn3">3</a></sup> <mark class="hl">For ML APIs, memory is often the real limit</mark>: count how much one worker needs, and make sure the total fits. Gunicorn's default is just one worker. We use two in the container: enough to answer two requests at once, small enough for any laptop.</p>
+<div class="svg-diagram"><svg viewBox="0 0 690 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Left: Flask's development server, one process, made for testing. Right: Gunicorn, a master process that starts and watches two worker processes; each worker loaded its own copy of the app and model, about 165 MB each in our run, while the master used about 28 MB.">
+<style> .s3b{fill:#F5F5F3;stroke:#1C1C1C;stroke-width:1.2;} .s3g{fill:#E7F1EE;stroke:#1B6B5C;stroke-width:1.2;} .s3o{fill:#FAF3E8;stroke:#9A6B2E;stroke-width:1.2;} .s3t{font-family:'Inter',sans-serif;font-size:12.5px;font-weight:700;fill:#1C1C1C;} .s3s{font-family:'Inter',sans-serif;font-size:10.5px;fill:#6B6B6B;} .s3h{font-family:'Inter',sans-serif;font-size:11px;font-weight:700;letter-spacing:.06em;} .s3l{stroke:#8A8F98;stroke-width:1.4;fill:none;} </style>
+<text x="130" y="22" text-anchor="middle" class="s3h" fill="#9A6B2E">python app.py (development)</text>
+<rect x="40" y="44" width="180" height="96" rx="10" class="s3o"/>
+<text x="130" y="70" text-anchor="middle" class="s3t">Werkzeug dev server</text>
+<text x="130" y="90" text-anchor="middle" class="s3s">one process</text>
+<text x="130" y="106" text-anchor="middle" class="s3s">reloader, debugger</text>
+<text x="130" y="122" text-anchor="middle" class="s3s">built for your laptop</text>
+<text x="130" y="168" text-anchor="middle" class="s3s">"not designed to be particularly</text>
+<text x="130" y="184" text-anchor="middle" class="s3s">efficient, stable, or secure"</text>
+<text x="130" y="200" text-anchor="middle" class="s3s">(Flask's own documentation)</text>
+<line x1="270" y1="20" x2="270" y2="225" stroke="#D9D9D4" stroke-dasharray="4 4"/>
+<text x="480" y="22" text-anchor="middle" class="s3h" fill="#1B6B5C">gunicorn --workers 2 app:app (production)</text>
+<rect x="380" y="34" width="200" height="64" rx="10" class="s3b"/>
+<text x="480" y="56" text-anchor="middle" class="s3t">Master process</text>
+<text x="480" y="73" text-anchor="middle" class="s3s">starts and watches the workers</text>
+<text x="480" y="88" text-anchor="middle" class="s3s">28 MB</text>
+<path d="M440,98 L380,132" class="s3l"/><path d="M520,98 L580,132" class="s3l"/>
+<rect x="300" y="134" width="170" height="66" rx="10" class="s3g"/>
+<text x="385" y="156" text-anchor="middle" class="s3t">Worker 1</text><text x="385" y="174" text-anchor="middle" class="s3s">own copy of app + model</text><text x="385" y="190" text-anchor="middle" class="s3s">165 MB</text>
+<rect x="490" y="134" width="170" height="66" rx="10" class="s3g"/>
+<text x="575" y="156" text-anchor="middle" class="s3t">Worker 2</text><text x="575" y="174" text-anchor="middle" class="s3s">own copy of app + model</text><text x="575" y="190" text-anchor="middle" class="s3s">163 MB</text>
+<text x="480" y="225" text-anchor="middle" class="s3s">two requests can be worked on at the same moment</text>
+</svg><div class="cap"><span class="fig-no">Fig. 3</span> Flask's development server vs. Gunicorn: one process for testing, a master with workers for real use</div></div>
+<h3 class="step-heading">Step 9.2 — Gunicorn in the Docker image</h3>
+<p>Two small changes to Article 5's files. Add Gunicorn to <code>requirements-api.txt</code>, and change the last line of the <code>Dockerfile</code>:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git diff Dockerfile requirements-api.txt</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>diff --git a/Dockerfile b/Dockerfile
+index 4c78855..bc59f83 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -29,5 +29,5 @@ EXPOSE 5000
+ HEALTHCHECK --interval=10s --timeout=3s \
+   CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+ 
+<span class="del">-# 10. Start the API when a container starts</span>
+<span class="del">-CMD ["python", "app.py"]</span>
+<span class="add">+# 10. Start the API with Gunicorn, a production server (Article 6)</span>
+<span class="add">+CMD ["gunicorn", "--workers", "2", "--bind", "0.0.0.0:5000", "--access-logfile", "-", "app:app"]</span>
+diff --git a/requirements-api.txt b/requirements-api.txt
+index 4b539d3..698ace5 100644
+--- a/requirements-api.txt
++++ b/requirements-api.txt
+@@ -1,4 +1,5 @@
+ flask==3.1.3
+<span class="add">+gunicorn==27.0.1</span>
+ scikit-learn==1.9.1
+ pandas==3.1.2
+ joblib==1.6.0</code></pre></div>
+<p>The new <code>CMD</code> is the Gunicorn command from Step 9.1, in exec form, with one addition: <code>--access-logfile -</code> makes Gunicorn log every request, like Flask's server did, to the screen (<code>-</code> means "standard output"), so <code>docker logs</code> shows them. <mark class="hl"><code>app.py</code> itself doesn't change at all.</mark> Build a new version of the image:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker build -t heart-disease-api:v2 .</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>[+] Building 44.5s (12/12) FINISHED                                              docker:default
+ =&gt; [internal] load build definition from Dockerfile                                       0.0s
+ =&gt; =&gt; transferring dockerfile: 1.15kB                                                     0.0s
+ =&gt; [internal] load metadata for docker.io/library/python:3.13-slim                        0.0s
+ =&gt; [internal] load .dockerignore                                                          0.0s
+ =&gt; =&gt; transferring context: 121B                                                          0.0s
+ =&gt; [1/7] FROM docker.io/library/python:3.13-slim@sha256:dbcd75014bdf3141e0ddc280cce1c4c1  0.0s
+ =&gt; [internal] load build context                                                          0.0s
+ =&gt; =&gt; transferring context: 218B                                                          0.0s
+ =&gt; CACHED [2/7] RUN useradd --create-home appuser                                         0.0s
+ =&gt; CACHED [3/7] WORKDIR /app                                                              0.0s
+ =&gt; [4/7] COPY requirements-api.txt .                                                      0.1s
+ =&gt; [5/7] RUN pip install --no-cache-dir -r requirements-api.txt                          25.9s
+ =&gt; [6/7] COPY models/model.pkl models/model.pkl                                           0.1s
+ =&gt; [7/7] COPY app.py .                                                                    0.0s</code></pre></div>
+<p>Because <code>requirements-api.txt</code> changed, the <code>pip install</code> step ran again, and everything after it too; the user and working folder were reused from the cache. Run it. This time, on purpose, <em>without</em> <code>--init</code>:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker run -d -p 8000:5000 --name heart-api heart-disease-api:v2
+curl -s -X POST http://localhost:8000/predict -H 'Content-Type: application/json' -d @examples/patient2.json
+docker ps</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>{"model_version":"v1.0","prediction":1,"probability_of_disease":0.831}
+CONTAINER ID   IMAGE                  COMMAND                  CREATED          STATUS                    PORTS                    NAMES
+eadcb058220e   heart-disease-api:v2   "gunicorn --workers …"   18 seconds ago   Up 17 seconds (healthy)   0.0.0.0:8000-&gt;5000/tcp   heart-api</code></pre></div>
+<p>Same prediction, <code>(healthy)</code>, and the <code>COMMAND</code> column now shows Gunicorn.</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker logs heart-api</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>[2026-12-09 16:35:35 +0000] [1] [INFO] Starting gunicorn 27.0.1
+[2026-12-09 16:35:35 +0000] [1] [INFO] Listening at: http://0.0.0.0:5000 (1)
+[2026-12-09 16:35:35 +0000] [1] [INFO] Using worker: sync
+[2026-12-09 16:35:35 +0000] [8] [INFO] Booting worker with pid: 8
+[2026-12-09 16:35:35 +0000] [7] [INFO] Booting worker with pid: 7
+[2026-12-09 16:35:36 +0000] [1] [INFO] Control socket listening at /home/appuser/.gunicorn/gunicorn.ctl
+172.17.0.1 - - [09/Dec/2026:16:35:37 +0000] "POST /predict HTTP/1.1" 200 71 "-" "curl/8.5.0"
+127.0.0.1 - - [09/Dec/2026:16:35:41 +0000] "GET /health HTTP/1.1" 200 39 "-" "Python-urllib/3.13"</code></pre></div>
+<p>No development-server warning any more. The last two lines are Gunicorn's access log: our <code>curl</code> request from <code>172.17.0.1</code>, then the <code>HEALTHCHECK</code> from inside the container (<code>127.0.0.1</code>, using Python's <code>urllib</code>).</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>time docker stop heart-api
+docker logs heart-api 2&gt;&amp;1 | tail -n 4</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>heart-api
+
+real	0m0.716s
+user	0m0.021s
+sys	0m0.004s
+[2026-12-09 16:35:47 +0000] [1] [INFO] Handling signal: term
+[2026-12-09 16:35:47 +0000] [7] [INFO] Worker exiting (pid: 7)
+[2026-12-09 16:35:47 +0000] [8] [INFO] Worker exiting (pid: 8)
+[2026-12-09 16:35:48 +0000] [1] [INFO] Shutting down: Master</code></pre></div>
+<p>Under a second, even without <code>--init</code>. Recall Article 4, Part 9: a program running as PID 1 ignores the polite stop signal unless it's written to handle it. Gunicorn is: <code>Handling signal: term</code>, then each worker finishes its current request and exits. <mark class="hl">That's a <em>graceful shutdown</em>, exactly what you want from a service.</mark> (Keeping <code>--init</code> does no harm, and in Compose you can still use <code>init: true</code>.) Remove the container with <code>docker rm heart-api</code>.</p>
+<h3 class="step-heading">Step 9.3 — commit</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git status</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>On branch docker-api
+Your branch is up to date with 'origin/docker-api'.
+
+Changes not staged for commit:
+  (use "git add &lt;file&gt;..." to update what will be committed)
+  (use "git restore &lt;file&gt;..." to discard changes in working directory)
+	modified:   Dockerfile
+	modified:   requirements-api.txt
+
+Untracked files:
+  (use "git add &lt;file&gt;..." to include in what will be committed)
+	client.py
+	tests/
+
+no changes added to commit (use "git add" and/or "git commit -a")</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add requirements-api.txt Dockerfile client.py tests
+git commit -m "Serve with Gunicorn; add API tests and a Python client"
+git push</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>[docker-api b2fde06] Serve with Gunicorn; add API tests and a Python client
+ 4 files changed, 52 insertions(+), 2 deletions(-)
+ create mode 100644 client.py
+ create mode 100644 tests/test_app.py
+To github.com:your-username/heart-disease-dvc.git
+   4760bca..b2fde06  docker-api -&gt; docker-api</code></pre></div>
+<p>(pytest's own cache folder, <code>.pytest_cache</code>, doesn't appear in <code>git status</code>, because pytest puts a <code>.gitignore</code> inside it.)</p>
+<blockquote><p><strong>One more Gunicorn setting worth knowing.</strong> Gunicorn restarts a worker that stays silent for too long while handling a request: 30 seconds by default. Our predictions take milliseconds, but a large model doing slow work can hit that limit. The option is <code>--timeout</code>, in seconds.</p></blockquote>
+<hr/>
+<h2 id="cheat" style="--acc:var(--pink)"><span class="h-icon"><svg class="icon"><use href="#icon-table"></use></svg></span><span>Flask cheat sheet</span></h2>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>THE APP
+──────────────────────────────────────────────────────────────
+from flask import Flask, request, jsonify
+app = Flask(__name__)
+@app.route("/health", methods=["GET"])     GET only (the default)
+@app.route("/predict", methods=["POST"])   POST only
+data = request.get_json()                  JSON body -&gt; dict (415/400 if not JSON)
+data = request.get_json(silent=True)       ... or None, so you answer yourself
+return jsonify({...})                      JSON response, status 200
+return jsonify({...}), 400                 JSON response, your status code
+int(x), float(x)                           NumPy values -&gt; JSON-friendly values
+
+RUNNING IT
+──────────────────────────────────────────────────────────────
+python app.py                              Dev server via app.run()
+flask --app app run --debug                Dev server, reloader + debugger
+gunicorn --workers 2 --bind 0.0.0.0:5000 app:app    Production (not Windows)
+
+TESTING IT
+──────────────────────────────────────────────────────────────
+curl -v ...                                See the whole request and response
+curl -s -i ...                             Status line + headers + body
+requests.post(url, json=data, timeout=10)  From Python
+app.test_client()                          Pretend requests, no server
+python -m pytest -v                        Run all test_ functions
+
+STATUS CODES YOU MET
+──────────────────────────────────────────────────────────────
+200 OK · 400 bad request · 404 not found · 405 wrong method
+415 not labelled as JSON · 500 the server's code crashed</code></pre></div>
+<hr/>
+<h2 id="summary" style="--acc:var(--mint)"><span class="h-icon"><svg class="icon"><use href="#icon-check"></use></svg></span><span>Summary</span></h2>
+<ol>
+<li><strong>Why an API:</strong> other programs can't load your <code>.pkl</code>, but every program can speak HTTP. Flask gives the model an HTTP front door.</li>
+<li><strong>Requests and responses:</strong> a request has a method, a path, headers and maybe a body; a response has a status code, headers and a body. <code>curl -v</code> shows them all.</li>
+<li><strong>Flask's core:</strong> <code>Flask(__name__)</code>, <code>@app.route</code> with <code>methods</code>, and a server started by <code>app.run()</code> or <code>flask run</code>. Debug mode reloads and debugs, on your own computer only.</li>
+<li><strong>JSON in:</strong> <code>request.get_json()</code>, and remember the <code>Content-Type</code> header (or get a 415).</li>
+<li><strong>JSON out:</strong> <code>jsonify</code> (or a plain dict), <code>, 400</code> for your own errors, and <code>int()</code>/<code>float()</code> around model outputs, because <code>np.int64</code> crashes JSON.</li>
+<li><strong>Client errors should get client codes.</strong> A missing value crashed our practice app with a 500; Article 5's <code>app.py</code> checks first and answers 400.</li>
+<li><strong>Load the model once:</strong> 747 ms to load against 42 ms to predict.</li>
+<li><strong>Test:</strong> curl and the browser by hand, <code>requests</code> from Python, and pytest with Flask's test client automatically.</li>
+<li><strong>Production:</strong> Gunicorn runs the same <code>app.py</code> with a master and workers, shuts down gracefully, and replaced one line in the Dockerfile. Each worker holds its own copy of the model, so plan the memory.</li>
+</ol>
+<p>Our API now runs on a proper server, with tests. But look at how much of <code>app.py</code> is checking the input: is it JSON, are all 13 values there? And we still don't check that <code>age</code> is a number, or that <code>sex</code> is 0 or 1. Send <code>"age": "old"</code> and the model will crash with a 500. <a href="Article_7_FastAPI_Pydantic_for_ML_Deployment.html">Article 7</a> introduces FastAPI and Pydantic, which check every value automatically from a simple description of what a patient looks like, and write interactive documentation for your API as a bonus.</p>
+
+    <div class="article-end"><p><strong>You've finished Article 6.</strong> Next up: <a href="Article_7_FastAPI_Pydantic_for_ML_Deployment.html">Article 7, FastAPI &amp; Pydantic</a>. It picks up exactly where this one stops.</p></div>
+    <div class="notes"><h3>Notes</h3><p id="fn1">1. Flask documentation, "Development Server": do not use the development server when deploying to production; it is intended for use only during local development and is not designed to be particularly efficient, stable, or secure.</p>
+<p id="fn2">2. Flask documentation, "Deploying to Production: Gunicorn": Gunicorn does not support Windows, but does run on WSL. Flask's deployment documentation lists Waitress as a pure-Python server that also runs on Windows.</p>
+<p id="fn3">3. Gunicorn documentation, "Design: How Many Workers?": start with (2 × CPU cores) + 1 workers and adjust under load. The default is one worker; the default worker <code>--timeout</code> is 30 seconds.</p>
+<p id="fn4">4. The NumPy behaviour in Step 6.3 was checked directly: in this run, <code>jsonify</code> accepted <code>np.float64</code> (a subclass of Python's <code>float</code>) and raised <code>TypeError: Object of type int64 is not JSON serializable</code> for <code>np.int64</code>.</p>
+<p id="fn5">5. All outputs come from running these commands with Flask 3.1.3, Werkzeug 3.1.9, Gunicorn 27.0.1, pytest 9.2.0 and Python 3.13 on Linux, with Docker 29.9.3. As in Articles 4 and 5, the <code>python:3.13-slim</code> base image was a local stand-in, because the computer used could not reach Docker Hub; the containers, health checks and logs shown are real. GitHub was simulated with a local remote.</p></div>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="f-left">MLOps for ML practitioners &middot; Article 6 of the series</div>
+  <div class="f-right"><a href="#top">Back to top ↑</a></div>
 </footer>
-
+<script>
+(function(){
+  document.querySelectorAll('.code-card').forEach(function(c){
+    var b=c.querySelector('.copy-btn'),e=c.querySelector('code');
+    if(!b||!e)return;
+    b.addEventListener('click',function(){
+      var tx=e.innerText,
+          done=function(){var o=b.innerHTML;b.innerHTML='<svg class="icon"><use href="#icon-tick"></use></svg> Copied';setTimeout(function(){b.innerHTML=o;},1600);};
+      if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(tx).then(done,done);}
+      else{var ta=document.createElement('textarea');ta.value=tx;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(x){}document.body.removeChild(ta);done();}
+    });
+  });
+})();
+</script>
 </body>
 </html>
