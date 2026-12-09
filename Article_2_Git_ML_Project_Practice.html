@@ -1,226 +1,305 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Git in action — the Iris classification project</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Git in action: the Iris classification project · MLOps series</title>
+<meta name="description" content="Article 1 taught every command on its own. This one runs all of them, in order, on a real ML project, the way you&#x27;d actually use them on a job.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Atkinson+Hyperlegible+Next:ital,wght@0,200..800;1,200..800&family=Inter:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root{
-    --bg:#FDFDFB;
-    --text:#1C1C1C;
-    --text-muted:#6B6B6B;
-    --accent:#1B6B5C;
-    --accent-soft:#E7F1EE;
-    --code-bg:#F5F5F3;
-    --code-border:#E8E8E5;
-    --border:#E5E5E2;
-    --amber:#9A6B2E;
-    --amber-soft:#FAF3E8;
-    --maxw:952px;
-  }
-  *{box-sizing:border-box;}
-  body{
-    margin:0;
-    background:var(--bg);
-    color:var(--text);
-    font-family:'Lora', Georgia, serif;
-    font-size:19px;
-    line-height:1.75;
-    -webkit-font-smoothing:antialiased;
-  }
-  .wrap{ max-width:var(--maxw); margin:0 auto; padding:0 24px; }
+:root{
+  --paper:#F3F8FC;--surface:#FFFFFF;--tint:#E8F2FB;
+  --ink:#0A1A2C;--ink-soft:#2A415B;--ink-faint:#5F7690;
+  --violet:#0B6FCC;--violet-deep:#0A4F9E;--violet-soft:#E2EFFB;
+  --pink:#3FA34D;--pink-text:#0A7466;--pink-soft:#E0F5F2;
+  --mint:#0FA3A3;--mint-text:#08787A;--mint-soft:#DDF4F4;
+  --sun:#FFB627;--sun-soft:#FFF4D9;
+  --orange:#E89B00;--orange-text:#9A6400;--orange-soft:#FFF0D1;
+  --red:#D64545;--red-soft:#FDECEC;
+  --sky:#013243;--sky-text:#013243;--sky-soft:#E1ECF0;
+  --line:#D6E4F0;--line-strong:#B9CFE3;
+  --code-bg:#0B1E33;--code-head:#08172A;--code-line:#17304D;--out-bg:#071425;
+  --r-s:8px;--r-m:14px;--r-l:22px;
+  --font-d:'Bricolage Grotesque','Arial Rounded MT Bold',sans-serif;
+  --font-b:'Atkinson Hyperlegible Next','Atkinson Hyperlegible',-apple-system,'Segoe UI',sans-serif;
+  --font-m:'JetBrains Mono','SFMono-Regular',Consolas,monospace;
+  --maxw:952px;
+}
+*,*::before,*::after{box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font-b);font-size:18.5px;font-weight:450;line-height:1.72;-webkit-font-smoothing:antialiased;}
+a{color:var(--violet-deep);text-decoration-color:rgba(11,111,204,.35);text-underline-offset:3px;text-decoration-thickness:2px;}
+a:hover{text-decoration-color:currentColor;}
+::selection{background:var(--pink);color:#fff;}
+:focus-visible{outline:3px solid var(--pink);outline-offset:2px;border-radius:4px;}
+.icon{width:1em;height:1em;display:inline-block;vertical-align:-.15em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
 
-  h1,h2,h3,h4{
-    font-family:'Inter', -apple-system, sans-serif;
-    color:var(--text);
-    font-weight:650;
-    line-height:1.3;
-    letter-spacing:-0.01em;
-  }
+.shell{max-width:1060px;margin:0 auto;padding:0 clamp(16px,4vw,44px);}
+.hero-shell{max-width:1360px;margin:0 auto;padding:0 clamp(12px,2.5vw,28px);}
 
-  header.masthead{ padding:64px 0 8px; }
-  .kicker{
-    font-family:'Inter', sans-serif;
-    font-size:13px;
-    font-weight:600;
-    letter-spacing:0.08em;
-    text-transform:uppercase;
-    color:var(--accent);
-    margin-bottom:14px;
-  }
-  h1.title{ font-size:38px; margin:0 0 14px; line-height:1.2; }
-  p.dek{
-    font-family:'Lora', serif;
-    font-style:italic;
-    font-size:20px;
-    color:var(--text-muted);
-    margin:0 0 28px;
-    line-height:1.55;
-  }
-  .meta-line{
-    font-family:'Inter', sans-serif;
-    font-size:13.5px;
-    color:var(--text-muted);
-    padding-bottom:32px;
-    border-bottom:1px solid var(--border);
-    margin-bottom:40px;
-  }
+/* ---------- Hero ---------- */
+.hero{position:relative;margin:clamp(16px,2.5vw,28px) 0 clamp(36px,5vw,56px);padding:clamp(36px,5.5vw,68px) clamp(22px,5vw,76px);background:var(--violet);color:#fff;border-radius:var(--r-l);overflow:hidden;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(28px,4vw,52px);align-items:center;}
+.hero::before{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:var(--violet-deep);right:-120px;top:-160px;}
+.hero::after{content:"";position:absolute;width:180px;height:180px;border-radius:50%;background:var(--pink);left:-70px;bottom:-90px;opacity:.9;}
+.hero-copy,.hero-art{position:relative;z-index:1;}
+.hero-eyebrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-weight:600;font-size:.95rem;color:rgba(255,255,255,.86);margin-bottom:20px;}
+.hero-eyebrow .badge{background:var(--sun);color:var(--ink);font-family:var(--font-d);font-weight:800;padding:4px 13px;border-radius:999px;font-size:.92rem;}
+h1.title{font-family:var(--font-d);font-weight:800;font-size:clamp(2.2rem,4.6vw,3.8rem);line-height:1.03;letter-spacing:-.025em;margin:0 0 20px;max-width:20ch;color:#fff;}
+.hero-sub{font-size:clamp(1.02rem,1.5vw,1.16rem);color:rgba(255,255,255,.95);max-width:62ch;margin:0 0 24px;}
+.hero-chips{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:24px;}
+.chip{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.13);border:1.5px solid rgba(255,255,255,.28);padding:7px 14px 7px 10px;border-radius:999px;font-size:.88rem;font-weight:600;color:#fff;}
+.chip .icon{width:1.15em;height:1.15em;}
+.chip:nth-child(1) .icon{color:var(--sun);}
+.chip:nth-child(2) .icon{color:#7FF0D2;}
+.chip:nth-child(3) .icon{color:#C5F27A;}
+.chip:nth-child(4) .icon{color:#9FD6FF;}
+.hero-links{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.92rem;color:rgba(255,255,255,.85);}
+.hero-links a{color:#fff;font-weight:700;text-decoration-color:rgba(255,255,255,.45);}
+.hero-links span{display:flex;gap:6px;align-items:center;}
 
-  article{ padding-bottom:60px; }
-  article p{ margin:0 0 22px; }
+.hero-art{display:flex;flex-direction:column;align-items:center;}
+.blueprint{width:min(300px,100%);border:2.5px dashed rgba(255,255,255,.75);border-radius:var(--r-m);padding:14px 16px 14px;font-family:var(--font-m);font-size:.8rem;color:#fff;background:rgba(255,255,255,.06);}
+.bp-title{font-weight:700;margin-bottom:10px;}
+.bp-title .kw{color:#C5F27A;}
+.bp-title .cn{color:var(--sun);}
+.commits{display:flex;align-items:center;justify-content:center;gap:0;}
+.commits i{width:26px;height:26px;border-radius:50%;background:#fff;color:var(--violet-deep);font-style:normal;font-weight:700;display:grid;place-items:center;font-size:.72rem;}
+.commits b{width:22px;height:2.5px;background:rgba(255,255,255,.8);display:block;}
+.fan{width:min(370px,100%);height:44px;display:block;}
+.fan path{stroke:rgba(255,255,255,.7);stroke-width:2;fill:none;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;}
+.objs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:min(400px,100%);}
+.obj{border-radius:12px;padding:10px 10px 9px;font-family:var(--font-m);font-size:.72rem;line-height:1.5;color:var(--ink);box-shadow:0 6px 0 rgba(14,34,56,.28);animation:stamp .5s cubic-bezier(.3,1.5,.6,1) both;text-align:center;}
+.obj b{display:block;font-family:var(--font-d);font-size:1rem;font-weight:800;margin-bottom:3px;}
+.obj span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.o1{background:var(--sun);transform:rotate(-4deg);animation-delay:.25s;}
+.o2{background:#7FF0D2;transform:rotate(2deg);animation-delay:.45s;}
+.o3{background:#C5F27A;transform:rotate(-1.5deg);animation-delay:.65s;}
+@keyframes stamp{from{opacity:0;translate:0 -26px;scale:.85;}to{opacity:1;translate:0 0;scale:1;}}
+.art-cap{margin:18px 0 0;font-family:var(--font-d);font-weight:700;font-size:.95rem;color:rgba(255,255,255,.9);text-align:center;}
 
-  h2{ font-size:26px; margin:56px 0 20px; }
-  h3{ font-size:19px; margin:34px 0 12px; color:var(--text); }
-  h2 small, h3 small{
-    display:block;
-    font-family:'Inter', sans-serif;
-    font-weight:500;
-    font-size:13px;
-    color:var(--text-muted);
-    letter-spacing:0.02em;
-    margin-bottom:6px;
-  }
+/* ---------- Article (single column, no sidebar) ---------- */
+.article{max-width:var(--maxw);margin:0 auto;padding-bottom:40px;}
+.article h2{--acc:var(--violet);font-family:var(--font-d);font-weight:800;font-size:clamp(1.5rem,2.6vw,1.95rem);line-height:1.15;letter-spacing:-.015em;margin:64px 0 18px;scroll-margin-top:24px;display:flex;align-items:center;gap:14px;}
+.article h2 .h-icon{width:2.6rem;height:2.6rem;flex:none;display:grid;place-items:center;background:var(--acc);color:#fff;border-radius:12px;transform:rotate(-4deg);box-shadow:0 4px 0 rgba(14,34,56,.18);}
+.article h2 .h-icon .icon{width:1.35rem;height:1.35rem;stroke-width:2;}
+.article h3{font-family:var(--font-d);font-weight:700;font-size:1.22rem;margin:34px 0 10px;scroll-margin-top:24px;color:var(--ink);}
+.article p{margin:0 0 17px;}
+.article p.lead{font-size:1.15rem;color:var(--ink-soft);}
+.article ul,.article ol{margin:0 0 20px;padding-left:1.35em;}
+.article li{margin-bottom:8px;padding-left:.2em;}
+.article ul li::marker{color:var(--pink);font-size:1.15em;}
+.article ol li::marker{color:var(--violet);font-family:var(--font-d);font-weight:800;}
+.article strong{font-weight:750;color:var(--ink);}
+.article mark.hl{color:inherit;font-weight:600;padding:.04em .22em;margin:0 -.04em;border-radius:.3em;-webkit-box-decoration-break:clone;box-decoration-break:clone;background:linear-gradient(100deg,rgba(255,213,79,0) 0,#FFE48C .5em,#FFE48C calc(100% - .5em),rgba(255,213,79,0) 100%);}
+.article blockquote mark.hl{background:linear-gradient(100deg,rgba(255,190,40,0) 0,#FFD45C .5em,#FFD45C calc(100% - .5em),rgba(255,190,40,0) 100%);}
+.article blockquote.warn mark.hl{background:linear-gradient(100deg,rgba(255,213,79,0) 0,#FFE48C .5em,#FFE48C calc(100% - .5em),rgba(255,213,79,0) 100%);}
+.article mark.hl code{background:rgba(255,255,255,.55);}
+.article mark.hl strong{font-weight:800;}
+.article hr{border:0;height:6px;width:110px;margin:52px auto;border-radius:6px;background:linear-gradient(90deg,var(--violet) 0 20%,var(--pink) 20% 40%,var(--mint) 40% 60%,var(--sun) 60% 80%,var(--sky) 80% 100%);}
+.article code{font-family:var(--font-m);font-size:.84em;background:var(--pink-soft);padding:.12em .4em;border-radius:6px;color:var(--pink-text);}
+.article blockquote{margin:22px 0;padding:16px 20px;border-left:5px solid var(--sun);background:var(--sun-soft);border-radius:0 var(--r-m) var(--r-m) 0;color:var(--ink);}
+.article blockquote.warn{border-left-color:var(--red);background:var(--red-soft);}
+.article blockquote p{margin:0 0 10px;color:inherit;}
+.article blockquote > :last-child{margin-bottom:0;}
+.article blockquote .code-card,.article blockquote .output-card{margin-top:10px;}
 
-  a{ color:var(--accent); }
+/* contents cards */
+.toc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:8px 0 24px;}
+.toc-card{--acc:var(--violet);display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;padding:12px 14px;background:var(--surface);border:2px solid var(--violet-soft);border-radius:var(--r-m);text-decoration:none;color:var(--ink);font-weight:600;font-size:.93rem;line-height:1.3;transition:transform .15s,border-color .15s,box-shadow .15s;}
+.toc-card:hover{transform:translateY(-2px);border-color:var(--acc);box-shadow:0 5px 0 var(--violet-soft);}
+.toc-card small{display:block;font-weight:700;font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:2px;}
+.tc-icon{width:2.1rem;height:2.1rem;display:grid;place-items:center;background:var(--acc);color:#fff;border-radius:10px;transform:rotate(-4deg);}
+.tc-icon .icon{width:1.1rem;height:1.1rem;stroke-width:2;}
 
-  code{
-    font-family:'JetBrains Mono', monospace;
-    font-size:0.82em;
-    background:var(--code-bg);
-    border:1px solid var(--code-border);
-    padding:0.1em 0.4em;
-    border-radius:4px;
-    color:#2B2B2B;
-  }
+/* tables */
+.table-wrap{overflow-x:auto;margin:22px 0 28px;border-radius:var(--r-m);border:2px solid var(--violet-soft);background:var(--surface);}
+.article table{width:100%;border-collapse:collapse;font-size:.92rem;line-height:1.5;}
+.article thead th{background:var(--violet);color:#fff;font-family:var(--font-d);font-weight:700;text-align:left;padding:12px 16px;font-size:.92rem;}
+.article tbody td{font-weight:450;padding:11px 16px;border-bottom:1px solid var(--line);vertical-align:top;}
+.article tbody tr:last-child td{border-bottom:none;}
+.article tbody tr:nth-child(even){background:#F5F9FD;}
+.article table.terms td:first-child{font-weight:700;white-space:nowrap;}
+.article table.ref td code{white-space:nowrap;}
+.article table.ref td[colspan]{background:var(--tint);font-family:var(--font-d);color:var(--violet-deep);padding:9px 16px;}
+.article table.errors td code{overflow-wrap:anywhere;}
+.article table.errors td:first-child{min-width:230px;}
 
-  pre{
-    background:var(--code-bg);
-    border:1px solid var(--code-border);
-    border-radius:8px;
-    padding:16px 20px;
-    overflow-x:auto;
-    margin:0 0 20px;
-  }
-  pre code{
-    background:none; border:none; padding:0;
-    font-size:14px; line-height:1.6; color:#2B2B2B; white-space:pre;
-  }
-  pre.output{ background:#F0F2F1; border-color:#DEE3E0; }
-  pre.output code{ color:#3A4441; }
-  .c{ color:#8A8F98; }
-  .s{ color:var(--accent); }
-  .del{ color:#A33B2A; }
-  .add{ color:#1B6B5C; }
-  .out-label{
-    font-family:'Inter', sans-serif; font-size:12px; font-weight:600;
-    color:var(--text-muted); letter-spacing:0.04em; text-transform:uppercase;
-    margin:0 0 6px;
-  }
+/* code */
+.code-card{margin:22px 0 26px;border-radius:var(--r-m);overflow:hidden;background:var(--code-bg);box-shadow:0 6px 0 var(--violet-soft);}
+.code-card .code-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 14px;background:var(--code-head);border-bottom:1px solid var(--code-line);}
+.code-card .dots{display:flex;gap:6px;}
+.code-card .dots span{width:10px;height:10px;border-radius:50%;display:block;}
+.code-card .dots span:nth-child(1){background:var(--pink);}
+.code-card .dots span:nth-child(2){background:var(--sun);}
+.code-card .dots span:nth-child(3){background:var(--mint);}
+.code-card .lang{font-family:var(--font-m);font-size:.72rem;color:#7E9CC0;margin-right:auto;margin-left:6px;}
+.code-card .copy-btn{font-family:var(--font-b);font-weight:600;font-size:.76rem;color:#DCEBFA;background:rgba(255,255,255,.06);border:1px solid #23456B;border-radius:7px;padding:4px 10px;cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .15s,border-color .15s;}
+.code-card .copy-btn:hover{background:var(--violet);border-color:var(--violet);color:#fff;}
+.code-card .copy-btn .icon{width:.95em;height:.95em;}
+.code-card pre{margin:0;padding:16px 20px;overflow-x:auto;font-size:.85rem;line-height:1.65;}
+.code-card code,.output-card code,.diagram-card code{font-family:var(--font-m);font-size:1em;line-height:inherit;background:none;padding:0;border-radius:0;white-space:pre;}
+.code-card code{color:#E6F1FF;}
+.code-card .c{color:#7F9CBB;font-style:italic;}
+.code-card .del,.output-card .del{color:#FF8A80;}
+.code-card .add,.output-card .add{color:#A6E36B;}
 
-  blockquote{
-    margin:22px 0; padding:16px 20px;
-    background:var(--accent-soft); border-left:3px solid var(--accent);
-    border-radius:0 6px 6px 0; font-size:17.5px;
-  }
-  blockquote.warn{ background:var(--amber-soft); border-left-color:var(--amber); }
-  blockquote p{ margin:0 0 10px; }
-  blockquote p:last-child{ margin-bottom:0; }
-  blockquote strong{ color:var(--text); }
+.output-card{margin:-26px 0 26px;border-radius:0 0 var(--r-m) var(--r-m);overflow:hidden;background:var(--out-bg);border-top:2px dashed #23456B;box-shadow:0 6px 0 var(--violet-soft);position:relative;z-index:1;}
+.output-card.solo{margin:16px 0 26px;border-radius:var(--r-m);border-top:none;}
+.output-card::before{content:"What you will see";display:block;font-family:var(--font-b);font-weight:700;font-size:.74rem;color:#A6E36B;padding:9px 20px 0;}
+.output-card pre{margin:0;padding:4px 20px 16px;overflow-x:auto;font-size:.82rem;line-height:1.6;}
+.output-card code{color:#BFD6EE;}
+.output-card .c{color:#7F9CBB;}
 
-  ul, ol{ margin:0 0 22px; padding-left:24px; }
-  li{ margin-bottom:8px; }
+.diagram-card{margin:22px 0 26px;border-radius:var(--r-m);overflow:hidden;position:relative;border:2.5px dashed var(--line-strong);background:var(--surface);}
+.diagram-card::before{content:"folder view";position:absolute;top:10px;right:14px;font-family:var(--font-b);font-weight:700;font-size:.74rem;color:var(--violet);}
+.diagram-card pre{margin:0;padding:26px 22px 20px;overflow-x:auto;line-height:1.45;font-size:.86rem;}
+.diagram-card code{color:var(--violet-deep);font-weight:500;}
+.diagram-card .c{color:var(--ink-faint);font-weight:400;}
 
-  hr{ border:none; border-top:1px solid var(--border); margin:44px 0; }
+/* figures */
+.svg-diagram{margin:24px 0 28px;padding:22px 20px 18px;background:var(--surface);border:2px solid var(--violet-soft);border-radius:var(--r-m);overflow-x:auto;}
+.svg-diagram svg{width:100%;min-width:560px;height:auto;display:block;}
+.svg-diagram .cap{font-size:.88rem;font-weight:500;color:var(--ink-soft);text-align:center;margin-top:14px;}
+.svg-diagram .fig-no{display:inline-block;font-family:var(--font-d);font-weight:800;font-size:.78rem;color:#fff;background:var(--violet);padding:2px 9px;border-radius:999px;margin-right:6px;}
 
-  figure{ margin:32px 0; }
-  figure svg{ width:100%; height:auto; display:block; }
-  figcaption{
-    font-family:'Inter', sans-serif; font-size:13px; color:var(--text-muted);
-    text-align:center; margin-top:12px;
-  }
+/* step labels, command entries */
+.step{display:flex;width:fit-content;max-width:100%;align-items:flex-start;line-height:1.4;gap:8px;margin:30px 0 8px;padding:5px 14px 5px 12px;border-radius:999px;background:var(--violet-soft);color:var(--violet-deep);font-family:var(--font-d);font-weight:800;font-size:.95rem;}
+.step::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--violet);margin-top:.45em;}
+.command-entry{margin-top:38px;}
+.command-entry h3{display:inline-block;font-family:var(--font-m);font-size:1.02rem;font-weight:700;background:var(--code-bg);color:#E6F1FF;padding:6px 14px;border-radius:10px;box-shadow:0 4px 0 var(--violet-soft);margin:0 0 14px;}
+.label{font-family:var(--font-d);font-weight:700;color:var(--violet-deep);}
+sup.fn{font-size:.7em;font-weight:700;}
+sup.fn a{text-decoration:none;color:var(--violet);}
 
-  .act-block{
-    margin:52px 0 0;
-    padding:26px 28px;
-    background:#fff;
-    border:1px solid var(--border);
-    border-left:4px solid var(--accent);
-    border-radius:0 8px 8px 0;
-  }
-  .act-eyebrow{
-    font-family:'JetBrains Mono', monospace;
-    font-size:12px; letter-spacing:0.08em; color:var(--accent);
-    margin-bottom:6px; text-transform:uppercase;
-  }
-  .act-block h2{ margin:0 0 14px; font-size:23px; }
-  .act-block > p:first-of-type{ margin-top:0; }
-  .step-heading{
-    font-family:'Inter', sans-serif; font-weight:600; font-size:16px;
-    color:var(--text); margin:26px 0 10px;
-  }
+/* end card, notes, footer */
+.article-end{margin-top:56px;padding:30px 30px;border-radius:var(--r-l);background:var(--violet);color:#fff;position:relative;overflow:hidden;}
+.article-end::after{content:"";position:absolute;width:140px;height:140px;border-radius:50%;background:var(--sun);right:-50px;bottom:-60px;}
+.article-end p{margin:0;font-size:1.06rem;color:rgba(255,255,255,.92);position:relative;z-index:1;max-width:62ch;}
+.article-end a{color:#fff;font-weight:700;text-decoration-color:rgba(255,255,255,.5);}
+.notes{margin-top:44px;padding:22px 24px;border-radius:var(--r-m);background:var(--surface);border:2px solid var(--violet-soft);font-size:.88rem;color:var(--ink-soft);}
+.notes h3{margin:0 0 10px;font-size:1rem;}
+.notes p{margin:0 0 8px;}
+.notes code{font-size:.84em;}
+footer.site-footer{border-top:2px solid var(--violet-soft);margin-top:30px;padding:22px clamp(16px,4vw,44px) 40px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;max-width:1060px;margin-left:auto;margin-right:auto;}
+footer.site-footer .f-left{font-size:.88rem;font-weight:500;color:var(--ink-faint);}
+footer.site-footer a{font-size:.9rem;font-weight:600;}
 
-  .scenario{
-    font-size:17.5px;
-    padding:14px 18px;
-    background:var(--code-bg);
-    border-radius:6px;
-    margin:0 0 18px;
-  }
-  .scenario strong{ color:var(--accent); font-family:'Inter',sans-serif; font-size:13px; letter-spacing:0.04em; text-transform:uppercase; display:block; margin-bottom:6px; }
-
-  table{ width:100%; border-collapse:collapse; margin:0 0 24px; font-family:'Inter', sans-serif; font-size:15px; }
-  th{ text-align:left; background:var(--accent-soft); padding:8px 12px; font-weight:600; border-bottom:1px solid var(--border); }
-  td{ padding:8px 12px; border-bottom:1px solid var(--border); }
-
-  sup.fn{ font-family:'Inter', sans-serif; font-size:12px; }
-  sup.fn a{ color:var(--accent); text-decoration:none; }
-
-  .final-tree{
-    background:var(--code-bg); border:1px solid var(--code-border); border-radius:8px;
-    padding:16px 20px; overflow-x:auto; margin-bottom:20px;
-  }
-  .final-tree code{ font-size:13.5px; line-height:1.7; }
-
-  footer{
-    max-width:var(--maxw); margin:0 auto; padding:0 24px 64px;
-    font-family:'Inter', sans-serif; font-size:14px; color:var(--text-muted);
-    border-top:1px solid var(--border); padding-top:28px;
-  }
-  footer p{ margin:0 0 10px; }
-  footer a{ color:var(--accent); }
+@media(max-width:960px){ .hero{grid-template-columns:1fr;} }
+@media(max-width:520px){
+  .article h2 .h-icon{width:2.2rem;height:2.2rem;}
+  .obj{font-size:.66rem;padding:9px 8px;}
+  .toc-grid{grid-template-columns:1fr;}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto;}.obj{animation:none;}.toc-card{transition:none;}}
+/* ---- series additions ---- */
+.objs.four{grid-template-columns:repeat(4,1fr);width:min(460px,100%);gap:10px;}
+.objs.four .obj{padding:10px 6px 9px;}
+.o4{background:#9FD6FF;transform:rotate(3deg);animation-delay:.85s;}
+.commits i.wide{width:auto;padding:0 8px;border-radius:13px;}
+.output-card[data-label]::before{content:attr(data-label);}
+/* step headings (Article 2) */
+.article h3.step-heading{display:flex;width:fit-content;max-width:100%;align-items:flex-start;gap:8px;margin:30px 0 10px;padding:5px 14px 5px 12px;border-radius:999px;background:var(--violet-soft);color:var(--violet-deep);font-family:var(--font-d);font-weight:800;font-size:.98rem;line-height:1.4;}
+.article h3.step-heading::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--violet);margin-top:.45em;}
+/* act blocks (Article 2) */
+.act-block{margin:56px 0 0;padding:6px 28px 20px;background:var(--surface);border:2px solid var(--violet-soft);border-radius:var(--r-l);box-shadow:0 6px 0 var(--violet-soft);}
+.act-block > h2{margin-top:22px;}
+/* cards: tools (0), concepts (4), line sections (5), step cards (6), gap boxes (12) */
+.tool,.concept,.line-section,.step-card,.gapbox{--acc:var(--violet);margin:22px 0;padding:18px 22px;background:var(--surface);border:2px solid var(--violet-soft);border-left:6px solid var(--acc);border-radius:var(--r-m);}
+.tool h3,.concept h4,.line-section h4{margin:0 0 8px;font-family:var(--font-d);font-weight:800;font-size:1.15rem;color:var(--ink);}
+.line-section h4{font-family:var(--font-m);font-size:1rem;color:var(--violet-deep);}
+.tool p:last-child,.concept p:last-child,.line-section p:last-child,.step-card p:last-child,.gapbox p:last-child{margin-bottom:0;}
+.concept p,.line-section p{margin:0 0 10px;}
+.tool .where{display:inline-block;margin:0 0 12px;padding:3px 12px;border-radius:999px;background:var(--violet-soft);color:var(--violet-deep);font-family:var(--font-d);font-weight:700;font-size:.85rem;}
+.tool .where.later{background:var(--orange-soft);color:var(--orange-text);border:1.5px dashed var(--orange);}
+.tool .tag,.line-section .plain,.concept .label{font-family:var(--font-d);font-weight:800;font-size:.78rem;letter-spacing:.05em;text-transform:uppercase;color:var(--pink-text);}
+.step-card .num{display:inline-block;margin-right:8px;padding:2px 10px;border-radius:999px;background:var(--violet);color:#fff;font-family:var(--font-d);font-weight:800;font-size:.8rem;}
+.step-card p{margin:10px 0 0;}
+.gapbox strong{color:var(--violet-deep);}
+/* scenario (2, 3) and gotcha (7.5) */
+.scenario{margin:0 0 20px;padding:16px 20px;border-radius:var(--r-m);background:var(--mint-soft);border-left:5px solid var(--mint);}
+.scenario > strong:first-child{display:block;margin-bottom:4px;font-family:var(--font-d);font-weight:800;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mint-text);}
+.gotcha{margin:22px 0;padding:16px 20px;border-left:5px solid var(--red);background:var(--red-soft);border-radius:0 var(--r-m) var(--r-m) 0;}
+.gotcha p{margin:0 0 10px;} .gotcha p:last-child{margin-bottom:0;}
+/* tables */
+.article td.chk{text-align:center;font-weight:700;}
+.article table.plain td:first-child{font-weight:450 !important;}
+.article .hl-note{font-size:.95rem;color:var(--ink-soft);margin:0 0 26px;padding:10px 16px;background:var(--surface);border:2px dashed var(--line);border-radius:var(--r-m);width:fit-content;max-width:100%;}
+.article tbody td:first-child{font-weight:700;}
+.article table.chk-table th:not(:first-child){text-align:center;}
+.article code,.article pre{font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0;}
+@media(max-width:600px){.act-block{padding:4px 12px 14px;border-radius:var(--r-m);}.tool,.concept,.line-section,.step-card,.gapbox{padding:14px 14px;}}
 </style>
 </head>
 <body>
+<svg style="display:none" aria-hidden="true"><defs>
+<symbol id="icon-why" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2 1-1.2 1.8v.6"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-book" viewBox="0 0 24 24"><path d="M3 5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v15a2 2 0 0 0-2-2H3z"/><path d="M21 5a2 2 0 0 0-2-2h-5a2 2 0 0 0-2 2v15a2 2 0 0 1 2-2h7z"/></symbol>
+<symbol id="icon-list" viewBox="0 0 24 24"><line x1="9" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="9" y1="18" x2="21" y2="18"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-layers" viewBox="0 0 24 24"><polygon points="12,3 22,8 12,13 2,8"/><polyline points="2,12.5 12,17.5 22,12.5"/><polyline points="2,16.5 12,21.5 22,16.5"/></symbol>
+<symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 3v12"/><polyline points="7,10 12,15 17,10"/><path d="M4 20h16"/></symbol>
+<symbol id="icon-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><polygon points="10,8 16,12 10,16" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="6,9 10,12 6,15"/><line x1="12" y1="15" x2="17" y2="15"/></symbol>
+<symbol id="icon-cloud" viewBox="0 0 24 24"><path d="M7 19h10a4.5 4.5 0 0 0 .6-8.96A6 6 0 0 0 6.2 10 4.5 4.5 0 0 0 7 19z"/><path d="M12 16v-5"/><polyline points="9.5,13.5 12,11 14.5,13.5"/></symbol>
+<symbol id="icon-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><line x1="6" y1="7.2" x2="6" y2="16.8"/><path d="M18 9.2c0 4.5-6 4-11.2 7.8"/></symbol>
+<symbol id="icon-undo" viewBox="0 0 24 24"><polyline points="9,4 4,9 9,14"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11h-4"/></symbol>
+<symbol id="icon-pr" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="19" r="2.2"/><line x1="6" y1="7.2" x2="6" y2="16.8"/><path d="M18 16.8V9a3 3 0 0 0-3-3h-4"/><polyline points="13,3.5 10.5,6 13,8.5"/></symbol>
+<symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10v-6z"/><line x1="9.2" y1="9.2" x2="14.8" y2="14.8"/><line x1="14.8" y1="9.2" x2="9.2" y2="14.8"/></symbol>
+<symbol id="icon-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.6"/><path d="M16.2 14.1A5 5 0 0 1 21.5 19.5"/></symbol>
+<symbol id="icon-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><line x1="12" y1="9.5" x2="12" y2="14"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-table" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="1.5"/><line x1="2" y1="9" x2="22" y2="9"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15.5" y1="3" x2="15.5" y2="21"/></symbol>
+<symbol id="icon-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.5l3 3 6-6.5"/></symbol>
+<symbol id="icon-tick" viewBox="0 0 24 24"><path d="M4 12.5 L9.5 18 L20 5"/></symbol>
+<symbol id="icon-copy-btn" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="1.6"/><path d="M5 16H4.5A1.5 1.5 0 0 1 3 14.5v-10A1.5 1.5 0 0 1 4.5 3h10A1.5 1.5 0 0 1 16 4.5V5"/></symbol>
+<symbol id="icon-arrow-up" viewBox="0 0 24 24"><line x1="12" y1="20" x2="12" y2="5"/><polyline points="6,11 12,5 18,11"/></symbol>
+<symbol id="icon-map" viewBox="0 0 24 24"><polygon points="2,6 8,3.5 16,6.5 22,4 22,18 16,20.5 8,17.5 2,20"/><line x1="8" y1="3.5" x2="8" y2="17.5"/><line x1="16" y1="6.5" x2="16" y2="20.5"/></symbol>
+<symbol id="icon-columns" viewBox="0 0 24 24"><path d="M3 8 12 3l9 5"/><line x1="3" y1="21" x2="21" y2="21"/><line x1="6" y1="10" x2="6" y2="18"/><line x1="10" y1="10" x2="10" y2="18"/><line x1="14" y1="10" x2="14" y2="18"/><line x1="18" y1="10" x2="18" y2="18"/></symbol>
+<symbol id="icon-flow" viewBox="0 0 24 24"><rect x="2" y="3" width="7" height="5" rx="1.2"/><rect x="15" y="10" width="7" height="5" rx="1.2"/><rect x="2" y="16" width="7" height="5" rx="1.2"/><path d="M9 5.5h3a2 2 0 0 1 2 2V12h1"/><path d="M15 12.5h-1V16.5a2 2 0 0 1-2 2H9"/></symbol>
+<symbol id="icon-compare" viewBox="0 0 24 24"><polyline points="16,3 20,7 16,11"/><line x1="4" y1="7" x2="20" y2="7"/><polyline points="8,13 4,17 8,21"/><line x1="20" y1="17" x2="4" y2="17"/></symbol>
+<symbol id="icon-box" viewBox="0 0 24 24"><path d="M12 2.5 21 7v10l-9 4.5L3 17V7z"/><polyline points="3,7 12,11.5 21,7"/><line x1="12" y1="11.5" x2="12" y2="21.5"/></symbol>
+<symbol id="icon-plug" viewBox="0 0 24 24"><path d="M7 3v5"/><path d="M17 3v5"/><path d="M5 8h14v3a7 7 0 0 1-14 0z"/><path d="M12 18v3.5"/></symbol>
+<symbol id="icon-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+<symbol id="icon-chart" viewBox="0 0 24 24"><line x1="3" y1="21" x2="21" y2="21"/><rect x="5" y="12" width="3" height="7" rx=".8"/><rect x="10.5" y="7" width="3" height="12" rx=".8"/><rect x="16" y="3" width="3" height="16" rx=".8"/></symbol>
+<symbol id="icon-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-zap" viewBox="0 0 24 24"><polygon points="13,2 4,14 11,14 10,22 20,9.5 13,9.5"/></symbol>
+<symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><polyline points="12,6.5 12,12 15.5,14"/></symbol>
+<symbol id="icon-tag" viewBox="0 0 24 24"><path d="M3 12.5V4a1 1 0 0 1 1-1h8.5L21 11.5 12.5 20z"/><circle cx="7.5" cy="7.5" r="1.4" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-rocket" viewBox="0 0 24 24"><path d="M12 2.5c3.5 2.5 5 6 5 10l-2.5 3h-5L7 12.5c0-4 1.5-7.5 5-10z"/><circle cx="12" cy="9" r="1.7"/><path d="M7 12.5 4 15l1.5 3.5 4-3"/><path d="M17 12.5 20 15l-1.5 3.5-4-3"/><path d="M10.5 18.5 12 22l1.5-3.5"/></symbol>
+<symbol id="icon-trophy" viewBox="0 0 24 24"><path d="M7 3h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4a3 3 0 0 0 3 4"/><path d="M17 5h3a3 3 0 0 1-3 4"/><line x1="12" y1="13" x2="12" y2="17"/><path d="M8 21h8l-1-4H9z"/></symbol>
+</defs></svg>
 
-<header class="masthead">
-  <div class="wrap">
-    <p class="kicker">MLOps for ML practitioners &middot; Article 2</p>
-    <h1 class="title">Git in action: the Iris classification project</h1>
-    <p class="dek">Article 1 taught every command on its own. This one runs all of them, in order, on a real ML project, the way you'd actually use them on a job.</p>
-    <p class="meta-line">Part of the MLOps series &middot; read Article 1 first if you haven't &middot; next up: Git + DVC</p>
-  </div>
-</header>
-
-<article>
-<div class="wrap">
-
+<div class="hero-shell" id="top">
+  <section class="hero">
+    <div class="hero-copy">
+      <div class="hero-eyebrow"><span class="badge">Article 2</span> MLOps for ML practitioners · about 20 minutes</div>
+      <h1 class="title">Git in action: the Iris classification project</h1>
+      <p class="hero-sub">Article 1 taught every command on its own. This one runs all of them, in order, on a real ML project, the way you'd actually use them on a job.</p>
+      <div class="hero-chips"><div class="chip"><svg class="icon"><use href="#icon-branch"></use></svg> Branch, merge, tag</div><div class="chip"><svg class="icon"><use href="#icon-undo"></use></svg> Fix a bug with revert</div><div class="chip"><svg class="icon"><use href="#icon-alert"></use></svg> Resolve a real conflict</div><div class="chip"><svg class="icon"><use href="#icon-pr"></use></svg> Push and open a PR</div></div>
+      <div class="hero-links"><span>Part of the MLOps series &middot; read Article 1 first if you haven't &middot; next up: Git + DVC</span></div>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <div class="blueprint">
+        <div class="bp-title"><span class="kw">git log</span> --oneline</div>
+        <div class="commits"><i class="wide">init</i><b></b><i class="wide">model</i><b></b><i class="wide">v1.0</i></div>
+      </div>
+      <svg class="fan" viewBox="0 0 330 44" preserveAspectRatio="none"><path d="M165 0 C165 24 55 18 55 44"/><path d="M165 0 C165 24 165 18 165 44"/><path d="M165 0 C165 24 275 18 275 44"/></svg>
+      <div class="objs"><div class="obj o1"><b>main</b><span>baseline model</span></div><div class="obj o2"><b>feature/</b><span>random forest</span></div><div class="obj o3"><b>v1.0</b><span>tagged release</span></div></div>
+      <p class="art-cap">One real project, every Git command</p>
+    </div>
+  </section>
+</div>
+<div class="shell">
+  <main class="article">
+    <p class="hl-note"><mark class="hl">Yellow highlights</mark> mark the main point of a paragraph. Short on time, or coming back to revise? Read those first.</p>
 <p>In Article 1 you learned every Git command on its own. Here we build the muscle memory by using all of them together, in a realistic ML project. We'll build a small but complete Iris flower classifier, and at every step pause to explain what the Git operation is actually doing and why, the same way you'd use it on a real job.</p>
-
 <p>By the end you'll have a fully version-controlled ML project on GitHub, hands-on experience with commits, branches, merging, reverting, and stashing, and a workflow you can carry straight into your own projects.</p>
-
-<hr>
-
-<h2>The project</h2>
-
-<p><strong>Task:</strong> classify Iris flowers into three species (setosa, versicolor, virginica) from sepal and petal measurements.<br>
+<hr/>
+<h2 id="covers" style="--acc:var(--sky)"><span class="h-icon"><svg class="icon"><use href="#icon-list"></use></svg></span><span>What this article covers</span></h2><nav aria-label="Contents" class="toc-grid"><a class="toc-card" href="#the-project" style="--acc:var(--violet)"><span class="tc-icon"><svg class="icon"><use href="#icon-play"></use></svg></span><span><small>Section</small>The project</span></a><a class="toc-card" href="#project-initialization" style="--acc:var(--pink)"><span class="tc-icon"><svg class="icon"><use href="#icon-download"></use></svg></span><span><small>Act 1</small>Project initialization</span></a><a class="toc-card" href="#building-the-baseline-model-on-main" style="--acc:var(--mint)"><span class="tc-icon"><svg class="icon"><use href="#icon-play"></use></svg></span><span><small>Act 2</small>Building the baseline model, on main</span></a><a class="toc-card" href="#experimenting-with-a-new-model-on-a-feature-branch" style="--acc:var(--orange)"><span class="tc-icon"><svg class="icon"><use href="#icon-branch"></use></svg></span><span><small>Act 3</small>Experimenting with a new model, on a feature branch</span></a><a class="toc-card" href="#merging-the-feature-branch" style="--acc:var(--sky)"><span class="tc-icon"><svg class="icon"><use href="#icon-branch"></use></svg></span><span><small>Act 4</small>Merging the feature branch</span></a><a class="toc-card" href="#simulating-a-bug-and-rolling-it-back" style="--acc:var(--violet)"><span class="tc-icon"><svg class="icon"><use href="#icon-undo"></use></svg></span><span><small>Act 5</small>Simulating a bug, and rolling it back</span></a><a class="toc-card" href="#the-stash-switching-context-mid-work" style="--acc:var(--pink)"><span class="tc-icon"><svg class="icon"><use href="#icon-layers"></use></svg></span><span><small>Act 6</small>The stash: switching context mid-work</span></a><a class="toc-card" href="#pushing-to-github-and-opening-a-pull-request" style="--acc:var(--mint)"><span class="tc-icon"><svg class="icon"><use href="#icon-pr"></use></svg></span><span><small>Act 7</small>Pushing to GitHub and opening a pull request</span></a><a class="toc-card" href="#tagging-a-release" style="--acc:var(--orange)"><span class="tc-icon"><svg class="icon"><use href="#icon-tag"></use></svg></span><span><small>Act 8</small>Tagging a release</span></a><a class="toc-card" href="#handling-a-merge-conflict" style="--acc:var(--sky)"><span class="tc-icon"><svg class="icon"><use href="#icon-alert"></use></svg></span><span><small>Act 9</small>Handling a merge conflict</span></a><a class="toc-card" href="#reset-to-undo-local-mistakes" style="--acc:var(--violet)"><span class="tc-icon"><svg class="icon"><use href="#icon-undo"></use></svg></span><span><small>Act 10 · advanced</small>Reset, to undo local mistakes</span></a><a class="toc-card" href="#the-final-history" style="--acc:var(--pink)"><span class="tc-icon"><svg class="icon"><use href="#icon-table"></use></svg></span><span><small>Reference</small>The final history</span></a><a class="toc-card" href="#the-workflow-distilled" style="--acc:var(--mint)"><span class="tc-icon"><svg class="icon"><use href="#icon-check"></use></svg></span><span><small>Wrap-up</small>The workflow, distilled</span></a><a class="toc-card" href="#what-to-do-next" style="--acc:var(--orange)"><span class="tc-icon"><svg class="icon"><use href="#icon-check"></use></svg></span><span><small>Wrap-up</small>What to do next</span></a></nav><h2 id="the-project" style="--acc:var(--violet)"><span class="h-icon"><svg class="icon"><use href="#icon-play"></use></svg></span><span>The project</span></h2>
+<p><strong>Task:</strong> classify Iris flowers into three species (setosa, versicolor, virginica) from sepal and petal measurements.<br/>
 <strong>Stack:</strong> Python, scikit-learn, pandas, matplotlib.</p>
-
 <p>Here's the structure we're building toward:</p>
-
-<pre><code>iris_classifier/
+<div class="diagram-card"><pre><code>iris_classifier/
 ├── .gitignore
 ├── README.md
 ├── requirements.txt
@@ -234,66 +313,51 @@
 ├── notebooks/
 │   └── exploration.ipynb
 └── models/                   (ignored by git)
-    └── trained_model.pkl</code></pre>
-
-<figure>
-<svg viewBox="0 0 640 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A timeline of the ten acts in this article, from project initialization through building a baseline model, feature branching, merging, fixing a bug, stashing, GitHub and pull requests, tagging a release, resolving a merge conflict, to resetting local mistakes.">
-  <style> .node{fill:#F5F5F3;stroke:#1C1C1C;stroke-width:1.1;} .lbl{font-family:'Inter',sans-serif;font-size:10.5px;font-weight:600;fill:#1C1C1C;} .num{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;fill:#1B6B5C;} .ln{stroke:#B9BDC2;stroke-width:1.4;} </style>
+    └── trained_model.pkl</code></pre></div>
+<div class="svg-diagram"><svg viewBox="0 0 640 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A timeline of the ten acts in this article, from project initialization through building a baseline model, feature branching, merging, fixing a bug, stashing, GitHub and pull requests, tagging a release, resolving a merge conflict, to resetting local mistakes.">
+  <style> .node{fill:#F5F5F3;stroke:#1C1C1C;stroke-width:1.1;} .lbl{font-family:'Inter',sans-serif;font-size:10.5px;font-weight:600;fill:#1C1C1C;} .s0num{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;fill:#1B6B5C;} .ln{stroke:#B9BDC2;stroke-width:1.4;} </style>
   <line x1="30" y1="70" x2="610" y2="70" class="ln"/>
   <g>
-    <circle cx="30" cy="70" r="5" fill="#1B6B5C"/><text x="30" y="50" text-anchor="middle" class="num">1</text><text x="30" y="95" text-anchor="middle" class="lbl">Init</text>
-    <circle cx="95" cy="70" r="5" fill="#1B6B5C"/><text x="95" y="50" text-anchor="middle" class="num">2</text><text x="95" y="95" text-anchor="middle" class="lbl">Baseline</text>
-    <circle cx="160" cy="70" r="5" fill="#1B6B5C"/><text x="160" y="50" text-anchor="middle" class="num">3</text><text x="160" y="95" text-anchor="middle" class="lbl">Branch</text>
-    <circle cx="225" cy="70" r="5" fill="#1B6B5C"/><text x="225" y="50" text-anchor="middle" class="num">4</text><text x="225" y="95" text-anchor="middle" class="lbl">Merge</text>
-    <circle cx="290" cy="70" r="5" fill="#9A6B2E"/><text x="290" y="50" text-anchor="middle" class="num">5</text><text x="290" y="95" text-anchor="middle" class="lbl">Bug &amp; revert</text>
-    <circle cx="355" cy="70" r="5" fill="#1B6B5C"/><text x="355" y="50" text-anchor="middle" class="num">6</text><text x="355" y="95" text-anchor="middle" class="lbl">Stash</text>
-    <circle cx="420" cy="70" r="5" fill="#1B6B5C"/><text x="420" y="50" text-anchor="middle" class="num">7</text><text x="420" y="95" text-anchor="middle" class="lbl">GitHub &amp; PR</text>
-    <circle cx="485" cy="70" r="5" fill="#1B6B5C"/><text x="485" y="50" text-anchor="middle" class="num">8</text><text x="485" y="95" text-anchor="middle" class="lbl">Tag v1.0</text>
-    <circle cx="550" cy="70" r="5" fill="#9A6B2E"/><text x="550" y="50" text-anchor="middle" class="num">9</text><text x="550" y="95" text-anchor="middle" class="lbl">Conflict</text>
-    <circle cx="610" cy="70" r="5" fill="#9A6B2E"/><text x="610" y="50" text-anchor="middle" class="num">10</text><text x="610" y="95" text-anchor="middle" class="lbl">Reset</text>
+    <circle cx="30" cy="70" r="5" fill="#1B6B5C"/><text x="30" y="50" text-anchor="middle" class="s0num">1</text><text x="30" y="95" text-anchor="middle" class="lbl">Init</text>
+    <circle cx="95" cy="70" r="5" fill="#1B6B5C"/><text x="95" y="50" text-anchor="middle" class="s0num">2</text><text x="95" y="95" text-anchor="middle" class="lbl">Baseline</text>
+    <circle cx="160" cy="70" r="5" fill="#1B6B5C"/><text x="160" y="50" text-anchor="middle" class="s0num">3</text><text x="160" y="95" text-anchor="middle" class="lbl">Branch</text>
+    <circle cx="225" cy="70" r="5" fill="#1B6B5C"/><text x="225" y="50" text-anchor="middle" class="s0num">4</text><text x="225" y="95" text-anchor="middle" class="lbl">Merge</text>
+    <circle cx="290" cy="70" r="5" fill="#9A6B2E"/><text x="290" y="50" text-anchor="middle" class="s0num">5</text><text x="290" y="95" text-anchor="middle" class="lbl">Bug &amp; revert</text>
+    <circle cx="355" cy="70" r="5" fill="#1B6B5C"/><text x="355" y="50" text-anchor="middle" class="s0num">6</text><text x="355" y="95" text-anchor="middle" class="lbl">Stash</text>
+    <circle cx="420" cy="70" r="5" fill="#1B6B5C"/><text x="420" y="50" text-anchor="middle" class="s0num">7</text><text x="420" y="95" text-anchor="middle" class="lbl">GitHub &amp; PR</text>
+    <circle cx="485" cy="70" r="5" fill="#1B6B5C"/><text x="485" y="50" text-anchor="middle" class="s0num">8</text><text x="485" y="95" text-anchor="middle" class="lbl">Tag v1.0</text>
+    <circle cx="550" cy="70" r="5" fill="#9A6B2E"/><text x="550" y="50" text-anchor="middle" class="s0num">9</text><text x="550" y="95" text-anchor="middle" class="lbl">Conflict</text>
+    <circle cx="610" cy="70" r="5" fill="#9A6B2E"/><text x="610" y="50" text-anchor="middle" class="s0num">10</text><text x="610" y="95" text-anchor="middle" class="lbl">Reset</text>
   </g>
   <text x="320" y="140" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" fill="#6B6B6B">Green = building forward &middot; amber = something went wrong, and we fix it</text>
-</svg>
-<figcaption>Fig. 1 — the ten acts ahead, in order</figcaption>
-</figure>
-
-<hr>
-
+</svg><div class="cap"><span class="fig-no">Fig. 1</span> the ten acts ahead, in order</div></div>
+<hr/>
 <div class="act-block">
-<p class="act-eyebrow">Act 1</p>
-<h2>Project initialization</h2>
 
+<h2 id="project-initialization" style="--acc:var(--pink)"><span class="h-icon"><svg class="icon"><use href="#icon-download"></use></svg></span><span>Act 1: Project initialization</span></h2>
 <h3 class="step-heading">Step 1.1 — create the project and initialize Git</h3>
-
-<pre><code><span class="c"># create the project directory and move into it</span>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># create the project directory and move into it</span>
 mkdir iris_classifier
 cd iris_classifier
 
 <span class="c"># initialize as a Git repository</span>
-git init</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>Initialized empty Git repository in /iris_classifier/.git/</code></pre>
+git init</code></pre></div>
 
+<div class="output-card" data-label="What you will see"><pre><code>Initialized empty Git repository in /iris_classifier/.git/</code></pre></div>
 <p>You now have an empty Git repository. Nothing is tracked yet.</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># confirm Git is watching (status on an empty repo)</span>
+git status</code></pre></div>
 
-<pre><code><span class="c"># confirm Git is watching (status on an empty repo)</span>
-git status</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>On branch main
+<div class="output-card" data-label="What you will see"><pre><code>On branch main
 
 No commits yet
 
-nothing to commit (create/copy files and start working)</code></pre>
-
+nothing to commit (create/copy files and start working)</code></pre></div>
 <h3 class="step-heading">Step 1.2 — create .gitignore first, always first</h3>
-
-<p>Make this a habit: create <code>.gitignore</code> before you create anything else. If you accidentally track a file and commit it, getting it back out of history is genuinely painful.</p>
-
-<pre><code>touch .gitignore</code></pre>
-
+<p><mark class="hl">Make this a habit: create <code>.gitignore</code> before you create anything else.</mark> If you accidentally track a file and commit it, getting it back out of history is genuinely painful.</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>touch .gitignore</code></pre></div>
 <p>Open it and add:</p>
-
-<pre><code><span class="c"># Python</span>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># Python</span>
 __pycache__/
 *.pyc
 *.pyo
@@ -321,11 +385,10 @@ models/
 *.key
 
 <span class="c"># OS</span>
-.DS_Store</code></pre>
+.DS_Store</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git status</code></pre></div>
 
-<pre><code>git status</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>On branch main
+<div class="output-card" data-label="What you will see"><pre><code>On branch main
 
 No commits yet
 
@@ -333,23 +396,18 @@ Untracked files:
   (use "git add &lt;file&gt;..." to include in what will be committed)
         .gitignore
 
-nothing added to commit but untracked files present</code></pre>
-
+nothing added to commit but untracked files present</code></pre></div>
 <p>Stage and commit:</p>
-<pre><code>git add .gitignore
-git commit -m "Add .gitignore for Python and ML artifacts"</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>[main (root-commit) 4a1b2c3] Add .gitignore for Python and ML artifacts
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add .gitignore
+git commit -m "Add .gitignore for Python and ML artifacts"</code></pre></div>
+
+<div class="output-card" data-label="What you will see"><pre><code>[main (root-commit) 4a1b2c3] Add .gitignore for Python and ML artifacts
  1 file changed, 20 insertions(+)
- create mode 100644 .gitignore</code></pre>
-
+ create mode 100644 .gitignore</code></pre></div>
 <p>First commit made. Two things worth noticing: <code>root-commit</code> means this is the very first commit in the repo, and <code>4a1b2c3</code> is the short SHA (yours will be different).</p>
-
 <h3 class="step-heading">Step 1.3 — create the README</h3>
-
 <p>The README is the front page of your project on GitHub.</p>
-
-<pre><code><span class="c"># README.md</span>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># README.md</span>
 # Iris Flower Classifier
 
 A machine learning project that classifies Iris flowers into 3 species
@@ -375,14 +433,11 @@ python src/evaluate.py
 | Model | Test Accuracy |
 |-------|--------------|
 | Logistic Regression | TBD |
-| Random Forest | TBD |</code></pre>
-
-<pre><code>git add README.md
-git commit -m "Add project README with structure and setup instructions"</code></pre>
-
+| Random Forest | TBD |</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add README.md
+git commit -m "Add project README with structure and setup instructions"</code></pre></div>
 <h3 class="step-heading">Step 1.4 — project structure and requirements.txt</h3>
-
-<pre><code><span class="c"># create the directory structure</span>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># create the directory structure</span>
 mkdir -p src notebooks data models
 
 <span class="c"># placeholder files so Git tracks otherwise-empty directories</span>
@@ -390,35 +445,29 @@ touch src/__init__.py
 touch notebooks/.gitkeep
 
 <span class="c"># requirements.txt</span>
-cat > requirements.txt << 'EOF'
+cat &gt; requirements.txt &lt;&lt; 'EOF'
 scikit-learn==1.4.0
 pandas==2.2.0
 numpy==1.26.4
 matplotlib==3.8.2
 seaborn==0.13.2
 joblib==1.3.2
-EOF</code></pre>
-
-<pre><code>git add requirements.txt src/__init__.py notebooks/.gitkeep
-git commit -m "Add project structure and Python dependencies"</code></pre>
-
+EOF</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add requirements.txt src/__init__.py notebooks/.gitkeep
+git commit -m "Add project structure and Python dependencies"</code></pre></div>
 <p>Check the log so far:</p>
-<pre><code>git log --oneline</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>9d3f1a2 Add project structure and Python dependencies
-7b2e4c1 Add project README with structure and setup instructions
-4a1b2c3 Add .gitignore for Python and ML artifacts</code></pre>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git log --oneline</code></pre></div>
 
+<div class="output-card" data-label="What you will see"><pre><code>9d3f1a2 Add project structure and Python dependencies
+7b2e4c1 Add project README with structure and setup instructions
+4a1b2c3 Add .gitignore for Python and ML artifacts</code></pre></div>
 <p>The project's history is already telling a clean story, three commits in.</p>
 </div>
-
 <div class="act-block">
-<p class="act-eyebrow">Act 2</p>
-<h2>Building the baseline model, on <code>main</code></h2>
 
+<h2 id="building-the-baseline-model-on-main" style="--acc:var(--mint)"><span class="h-icon"><svg class="icon"><use href="#icon-play"></use></svg></span><span>Act 2: Building the baseline model, on main</span></h2>
 <h3 class="step-heading">Step 2.1 — write the preprocessing code</h3>
-
-<pre><code><span class="c"># src/preprocess.py</span>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># src/preprocess.py</span>
 """
 preprocess.py — Load and prepare the Iris dataset for training.
 """
@@ -462,14 +511,11 @@ if __name__ == "__main__":
     df = load_data()
     print(df.head())
     print(f"Dataset shape: {df.shape}")
-    split_data(df)</code></pre>
-
-<pre><code>git add src/preprocess.py
-git commit -m "Add data loading and train-test split with stratification"</code></pre>
-
+    split_data(df)</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add src/preprocess.py
+git commit -m "Add data loading and train-test split with stratification"</code></pre></div>
 <h3 class="step-heading">Step 2.2 — write the baseline training code</h3>
-
-<pre><code><span class="c"># src/train.py</span>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># src/train.py</span>
 """
 train.py — Train a Logistic Regression baseline model.
 """
@@ -510,14 +556,11 @@ if __name__ == "__main__":
     model = train_model(X_train, y_train)
 
     save_model(model)
-    print("Training complete!")</code></pre>
-
-<pre><code>git add src/train.py
-git commit -m "Add logistic regression baseline with StandardScaler pipeline"</code></pre>
-
+    print("Training complete!")</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add src/train.py
+git commit -m "Add logistic regression baseline with StandardScaler pipeline"</code></pre></div>
 <h3 class="step-heading">Step 2.3 — write the evaluation code</h3>
-
-<pre><code><span class="c"># src/evaluate.py</span>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># src/evaluate.py</span>
 """
 evaluate.py — Evaluate the trained model on the test set.
 """
@@ -579,47 +622,36 @@ if __name__ == "__main__":
     _, X_test, _, y_test = split_data(df)
 
     y_pred, accuracy = evaluate_model(model, X_test, y_test)
-    plot_confusion_matrix(y_test, y_pred)</code></pre>
-
-<pre><code>git add src/evaluate.py
-git commit -m "Add model evaluation with accuracy, classification report, and confusion matrix"</code></pre>
-
+    plot_confusion_matrix(y_test, y_pred)</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add src/evaluate.py
+git commit -m "Add model evaluation with accuracy, classification report, and confusion matrix"</code></pre></div>
 <p>Check the history:</p>
-<pre><code>git log --oneline</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>e5c1d23 Add model evaluation with accuracy, classification report, and confusion matrix
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git log --oneline</code></pre></div>
+
+<div class="output-card" data-label="What you will see"><pre><code>e5c1d23 Add model evaluation with accuracy, classification report, and confusion matrix
 3f8b7a4 Add logistic regression baseline with StandardScaler pipeline
 1d2e6c5 Add data loading and train-test split with stratification
 9d3f1a2 Add project structure and Python dependencies
 7b2e4c1 Add project README with structure and setup instructions
-4a1b2c3 Add .gitignore for Python and ML artifacts</code></pre>
-
+4a1b2c3 Add .gitignore for Python and ML artifacts</code></pre></div>
 <p>A complete baseline, in six clean, meaningful commits.</p>
 </div>
-
 <div class="act-block">
-<p class="act-eyebrow">Act 3</p>
-<h2>Experimenting with a new model, on a feature branch</h2>
 
+<h2 id="experimenting-with-a-new-model-on-a-feature-branch" style="--acc:var(--orange)"><span class="h-icon"><svg class="icon"><use href="#icon-branch"></use></svg></span><span>Act 3: Experimenting with a new model, on a feature branch</span></h2>
 <div class="scenario"><strong>Scenario</strong>The baseline logistic regression lands at 93% accuracy on the test set.<sup class="fn"><a href="#fn1">1</a></sup> You want to try a Random Forest to see if it does better, and you want to do that on a feature branch so <code>main</code> stays clean and working the whole time.</div>
-
 <h3 class="step-heading">Step 3.1 — create a feature branch</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># create and switch to a new branch</span>
+git switch -c feature/random-forest-model</code></pre></div>
 
-<pre><code><span class="c"># create and switch to a new branch</span>
-git switch -c feature/random-forest-model</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>Switched to a new branch 'feature/random-forest-model'</code></pre>
+<div class="output-card" data-label="What you will see"><pre><code>Switched to a new branch 'feature/random-forest-model'</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git branch</code></pre></div>
 
-<pre><code>git branch</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>* feature/random-forest-model     <span class="c">← asterisk marks the current branch</span>
-  main</code></pre>
-
-<p>The new branch is a copy of <code>main</code> at this exact point. All six commits exist here too. Any new commits from here only land on this branch.</p>
-
+<div class="output-card" data-label="What you will see"><pre><code>* feature/random-forest-model     <span class="c">← asterisk marks the current branch</span>
+  main</code></pre></div>
+<p>The new branch is a copy of <code>main</code> at this exact point. All six commits exist here too. <mark class="hl">Any new commits from here only land on this branch.</mark></p>
 <h3 class="step-heading">Step 3.2 — add the Random Forest training script</h3>
-
-<pre><code><span class="c"># src/train_rf.py</span>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># src/train_rf.py</span>
 """
 train_rf.py — Train a Random Forest classifier.
 """
@@ -669,155 +701,119 @@ if __name__ == "__main__":
     model = train_random_forest(X_train, y_train, n_estimators=100)
 
     save_model(model)
-    print("Random Forest training complete!")</code></pre>
-
-<pre><code>git add src/train_rf.py
-git commit -m "Add Random Forest classifier with 5-fold cross-validation"</code></pre>
-
+    print("Random Forest training complete!")</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add src/train_rf.py
+git commit -m "Add Random Forest classifier with 5-fold cross-validation"</code></pre></div>
 <h3 class="step-heading">Step 3.3 — update evaluate.py to support both models</h3>
-
-<pre><code><span class="c"># see what's changed since branching</span>
-git diff main feature/random-forest-model</code></pre>
-
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># see what's changed since branching</span>
+git diff main feature/random-forest-model</code></pre></div>
 <p>Update the <code>if __name__ == "__main__":</code> block in <code>src/evaluate.py</code>:</p>
-
-<pre><code>if __name__ == "__main__":
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>if __name__ == "__main__":
     import sys
 
-    model_path = sys.argv[1] if len(sys.argv) > 1 else 'models/logistic_regression.pkl'
+    model_path = sys.argv[1] if len(sys.argv) &gt; 1 else 'models/logistic_regression.pkl'
     model = joblib.load(model_path)
 
     df = load_data()
     _, X_test, _, y_test = split_data(df)
 
     y_pred, accuracy = evaluate_model(model, X_test, y_test)
-    plot_confusion_matrix(y_test, y_pred)</code></pre>
+    plot_confusion_matrix(y_test, y_pred)</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git diff src/evaluate.py</code></pre></div>
 
-<pre><code>git diff src/evaluate.py</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code><span class="del">-    model = joblib.load('models/logistic_regression.pkl')</span>
+<div class="output-card" data-label="What you will see"><pre><code><span class="del">-    model = joblib.load('models/logistic_regression.pkl')</span>
 <span class="add">+    import sys
-+    model_path = sys.argv[1] if len(sys.argv) > 1 else 'models/logistic_regression.pkl'
-+    model = joblib.load(model_path)</span></code></pre>
-
-<pre><code>git add src/evaluate.py
-git commit -m "Make evaluate.py accept model path as CLI argument"</code></pre>
-
++    model_path = sys.argv[1] if len(sys.argv) &gt; 1 else 'models/logistic_regression.pkl'
++    model = joblib.load(model_path)</span></code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add src/evaluate.py
+git commit -m "Make evaluate.py accept model path as CLI argument"</code></pre></div>
 <h3 class="step-heading">Step 3.4 — view branch differences</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># commits in the feature branch but not in main</span>
+git log main..feature/random-forest-model --oneline</code></pre></div>
 
-<pre><code><span class="c"># commits in the feature branch but not in main</span>
-git log main..feature/random-forest-model --oneline</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>9a8b3c1 Make evaluate.py accept model path as CLI argument
-7c4d2e5 Add Random Forest classifier with 5-fold cross-validation</code></pre>
+<div class="output-card" data-label="What you will see"><pre><code>9a8b3c1 Make evaluate.py accept model path as CLI argument
+7c4d2e5 Add Random Forest classifier with 5-fold cross-validation</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git log --oneline --graph --all</code></pre></div>
 
-<pre><code>git log --oneline --graph --all</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>* 9a8b3c1 (HEAD -> feature/random-forest-model) Make evaluate.py accept model path as CLI argument
+<div class="output-card" data-label="What you will see"><pre><code>* 9a8b3c1 (HEAD -&gt; feature/random-forest-model) Make evaluate.py accept model path as CLI argument
 * 7c4d2e5 Add Random Forest classifier with 5-fold cross-validation
 * e5c1d23 (main) Add model evaluation with accuracy, classification report, and confusion matrix
 * 3f8b7a4 Add logistic regression baseline with StandardScaler pipeline
 * 1d2e6c5 Add data loading and train-test split with stratification
 * 9d3f1a2 Add project structure and Python dependencies
 * 7b2e4c1 Add project README with structure and setup instructions
-* 4a1b2c3 Add .gitignore for Python and ML artifacts</code></pre>
-
+* 4a1b2c3 Add .gitignore for Python and ML artifacts</code></pre></div>
 <p><code>main</code> and <code>feature/random-forest-model</code> diverge from commit <code>e5c1d23</code>.</p>
 </div>
-
 <div class="act-block">
-<p class="act-eyebrow">Act 4</p>
-<h2>Merging the feature branch</h2>
 
+<h2 id="merging-the-feature-branch" style="--acc:var(--sky)"><span class="h-icon"><svg class="icon"><use href="#icon-branch"></use></svg></span><span>Act 4: Merging the feature branch</span></h2>
 <p>The Random Forest works well. Time to bring it into <code>main</code>.</p>
-
 <h3 class="step-heading">Step 4.1 — switch to main and merge</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git switch main
+git merge feature/random-forest-model</code></pre></div>
 
-<pre><code>git switch main
-git merge feature/random-forest-model</code></pre>
-<p class="out-label">Output — fast-forward, because main had no new commits</p>
-<pre class="output"><code>Updating e5c1d23..9a8b3c1
+<div class="output-card" data-label="What you will see — fast-forward, because main had no new commits"><pre><code>Updating e5c1d23..9a8b3c1
 Fast-forward
  src/evaluate.py  | 5 +++--
  src/train_rf.py  | 45 +++++++++++++++++++++++++++++++++++++++++++++
  2 files changed, 48 insertions(+), 2 deletions(-)
- create mode 100644 src/train_rf.py</code></pre>
+ create mode 100644 src/train_rf.py</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># it's merged, so the branch can go</span>
+git branch -d feature/random-forest-model</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git log --oneline</code></pre></div>
 
-<pre><code><span class="c"># it's merged, so the branch can go</span>
-git branch -d feature/random-forest-model</code></pre>
-
-<pre><code>git log --oneline</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>9a8b3c1 (HEAD -> main) Make evaluate.py accept model path as CLI argument
+<div class="output-card" data-label="What you will see"><pre><code>9a8b3c1 (HEAD -&gt; main) Make evaluate.py accept model path as CLI argument
 7c4d2e5 Add Random Forest classifier with 5-fold cross-validation
 e5c1d23 Add model evaluation with accuracy, classification report, and confusion matrix
-...</code></pre>
+...</code></pre></div>
 </div>
-
 <div class="act-block">
-<p class="act-eyebrow">Act 5</p>
-<h2>Simulating a bug, and rolling it back</h2>
 
+<h2 id="simulating-a-bug-and-rolling-it-back" style="--acc:var(--violet)"><span class="h-icon"><svg class="icon"><use href="#icon-undo"></use></svg></span><span>Act 5: Simulating a bug, and rolling it back</span></h2>
 <div class="scenario"><strong>Scenario</strong>A junior teammate, or you on a bad day, accidentally drops <code>stratify=y</code> from the train-test split. Class balance breaks. The bug gets committed and pushed. You need to fix it.</div>
-
 <h3 class="step-heading">Step 5.1 — introduce the bug, to practice reverting it</h3>
-
-<pre><code><span class="c"># buggy version — missing stratify=y</span>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># buggy version — missing stratify=y</span>
 X_train, X_test, y_train, y_test = train_test_split(
     X, y,
     test_size=test_size,
     random_state=random_state
     # stratify=y  ← accidentally removed!
-)</code></pre>
-
-<pre><code>git add src/preprocess.py
+)</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add src/preprocess.py
 git commit -m "Update train-test split parameters"
-<span class="c"># a vague message — exactly the kind of thing a reviewer should flag</span></code></pre>
-
+<span class="c"># a vague message — exactly the kind of thing a reviewer should flag</span></code></pre></div>
 <p>There's now a bug sitting in your history. Say you notice the model's accuracy dropped.</p>
-
 <h3 class="step-heading">Step 5.2 — find it with git log and git diff</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git log --oneline -5</code></pre></div>
 
-<pre><code>git log --oneline -5</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>b3c2d1e (HEAD -> main) Update train-test split parameters
+<div class="output-card" data-label="What you will see"><pre><code>b3c2d1e (HEAD -&gt; main) Update train-test split parameters
 9a8b3c1 Make evaluate.py accept model path as CLI argument
-...</code></pre>
+...</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git show b3c2d1e</code></pre></div>
 
-<pre><code>git show b3c2d1e</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code><span class="del">-        stratify=y</span></code></pre>
-
+<div class="output-card" data-label="What you will see"><pre><code><span class="del">-        stratify=y</span></code></pre></div>
 <p>Found it: <code>stratify=y</code> was removed.</p>
-
 <h3 class="step-heading">Step 5.3 — revert the bug, safely</h3>
+<p>Since this commit may already be on GitHub and shared with others, <mark class="hl">reach for <code>git revert</code> rather than <code>git reset</code>.</mark> Revert adds a new commit that undoes the change, and leaves history intact.</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git revert HEAD --no-edit</code></pre></div>
 
-<p>Since this commit may already be on GitHub and shared with others, reach for <code>git revert</code> rather than <code>git reset</code>. Revert adds a new commit that undoes the change, and leaves history intact.</p>
+<div class="output-card" data-label="What you will see"><pre><code>[main 4d3e2c1] Revert "Update train-test split parameters"
+ 1 file changed, 1 insertion(+), 1 deletion(-)</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git log --oneline -5</code></pre></div>
 
-<pre><code>git revert HEAD --no-edit</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>[main 4d3e2c1] Revert "Update train-test split parameters"
- 1 file changed, 1 insertion(+), 1 deletion(-)</code></pre>
-
-<pre><code>git log --oneline -5</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>4d3e2c1 (HEAD -> main) Revert "Update train-test split parameters"
+<div class="output-card" data-label="What you will see"><pre><code>4d3e2c1 (HEAD -&gt; main) Revert "Update train-test split parameters"
 b3c2d1e Update train-test split parameters    <span class="c">← the bug commit is still here</span>
-9a8b3c1 Make evaluate.py accept model path as CLI argument</code></pre>
-
-<p>The bug commit is still visible in the log. <code>git revert</code> doesn't hide history, it adds a correction on top. That's what makes it honest and safe to use on shared branches.</p>
+9a8b3c1 Make evaluate.py accept model path as CLI argument</code></pre></div>
+<p>The bug commit is still visible in the log. <mark class="hl"><code>git revert</code> doesn't hide history, it adds a correction on top.</mark> That's what makes it honest and safe to use on shared branches.</p>
 </div>
-
 <div class="act-block">
-<p class="act-eyebrow">Act 6</p>
-<h2>The stash: switching context mid-work</h2>
 
+<h2 id="the-stash-switching-context-mid-work" style="--acc:var(--pink)"><span class="h-icon"><svg class="icon"><use href="#icon-layers"></use></svg></span><span>Act 6: The stash: switching context mid-work</span></h2>
 <div class="scenario"><strong>Scenario</strong>You're halfway through an SVM experiment when your manager pings you that the preprocessing pipeline is failing in production, right now. Your SVM code is half-written, and you can't commit unfinished work.</div>
-
 <h3 class="step-heading">Step 6.1 — stash the half-done work</h3>
-
-<pre><code><span class="c"># a half-written SVM file</span>
-cat > src/train_svm.py << 'EOF'
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># a half-written SVM file</span>
+cat &gt; src/train_svm.py &lt;&lt; 'EOF'
 """
 train_svm.py — SVM classifier (work in progress!)
 """
@@ -829,56 +825,45 @@ from sklearn.pipeline import Pipeline
 def train_svm(X_train, y_train):
 EOF
 
-git status</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>On branch main
+git status</code></pre></div>
+
+<div class="output-card" data-label="What you will see"><pre><code>On branch main
 Untracked files:
-        src/train_svm.py</code></pre>
+        src/train_svm.py</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git stash push -m "WIP: SVM classifier, halfway through, no CV yet"
+git status</code></pre></div>
 
-<pre><code>git stash push -m "WIP: SVM classifier, halfway through, no CV yet"
-git status</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>On branch main
-nothing to commit, working tree clean</code></pre>
+<div class="output-card" data-label="What you will see"><pre><code>On branch main
+nothing to commit, working tree clean</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git stash list</code></pre></div>
 
-<pre><code>git stash list</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>stash@{0}: On main: WIP: SVM classifier, halfway through, no CV yet</code></pre>
-
+<div class="output-card" data-label="What you will see"><pre><code>stash@{0}: On main: WIP: SVM classifier, halfway through, no CV yet</code></pre></div>
 <h3 class="step-heading">Step 6.2 — fix the production bug</h3>
-
-<pre><code>git switch -c hotfix/fix-feature-scaling-bug</code></pre>
-
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git switch -c hotfix/fix-feature-scaling-bug</code></pre></div>
 <p>The actual fix, in <code>preprocess.py</code>:</p>
-<pre><code><span class="c"># return copies, not views, so callers can't accidentally mutate the split</span>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># return copies, not views, so callers can't accidentally mutate the split</span>
 X_train = X_train.copy()
-X_test = X_test.copy()</code></pre>
-
-<pre><code>git add src/preprocess.py
+X_test = X_test.copy()</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add src/preprocess.py
 git commit -m "Fix: return copies from split_data to prevent mutation bugs"
 
 <span class="c"># merge the fix back to main right away</span>
 git switch main
 git merge hotfix/fix-feature-scaling-bug
-git branch -d hotfix/fix-feature-scaling-bug</code></pre>
-
+git branch -d hotfix/fix-feature-scaling-bug</code></pre></div>
 <h3 class="step-heading">Step 6.3 — restore the stashed work</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git stash pop</code></pre></div>
 
-<pre><code>git stash pop</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>On branch main
+<div class="output-card" data-label="What you will see"><pre><code>On branch main
 Untracked files:
         src/train_svm.py
 
-Dropped stash@{0}: On main: WIP: SVM classifier, halfway through, no CV yet</code></pre>
-
-<p>The SVM file is back exactly where you left it. Pick the work back up.</p>
+Dropped stash@{0}: On main: WIP: SVM classifier, halfway through, no CV yet</code></pre></div>
+<p><mark class="hl">The SVM file is back exactly where you left it.</mark> Pick the work back up.</p>
 </div>
-
 <div class="act-block">
-<p class="act-eyebrow">Act 7</p>
-<h2>Pushing to GitHub and opening a pull request</h2>
 
+<h2 id="pushing-to-github-and-opening-a-pull-request" style="--acc:var(--mint)"><span class="h-icon"><svg class="icon"><use href="#icon-pr"></use></svg></span><span>Act 7: Pushing to GitHub and opening a pull request</span></h2>
 <h3 class="step-heading">Step 7.1 — create a GitHub repository</h3>
 <ol>
 <li>On github.com, click "New repository."</li>
@@ -887,34 +872,26 @@ Dropped stash@{0}: On main: WIP: SVM classifier, halfway through, no CV yet</cod
 <li>Skip the README, since you already have one locally.</li>
 <li>Click "Create repository."</li>
 </ol>
-
 <p>GitHub shows you the setup commands. Use these:</p>
-<pre><code><span class="c"># connect the local repo to GitHub</span>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># connect the local repo to GitHub</span>
 git remote add origin git@github.com:YOUR_USERNAME/iris-classifier.git
 
-git remote -v</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>origin  git@github.com:YOUR_USERNAME/iris-classifier.git (fetch)
-origin  git@github.com:YOUR_USERNAME/iris-classifier.git (push)</code></pre>
+git remote -v</code></pre></div>
 
-<pre><code>git push -u origin main</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>Enumerating objects: 28, done.
+<div class="output-card" data-label="What you will see"><pre><code>origin  git@github.com:YOUR_USERNAME/iris-classifier.git (fetch)
+origin  git@github.com:YOUR_USERNAME/iris-classifier.git (push)</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git push -u origin main</code></pre></div>
+
+<div class="output-card" data-label="What you will see"><pre><code>Enumerating objects: 28, done.
 Counting objects: 100% (28/28), done.
 ...
-Branch 'main' set up to track remote branch 'main' from 'origin'.</code></pre>
-
+Branch 'main' set up to track remote branch 'main' from 'origin'.</code></pre></div>
 <p>The project is live on GitHub.</p>
-
 <h3 class="step-heading">Step 7.2 — simulate a pull request workflow</h3>
-
-<p>This is how teams actually collaborate: create a feature branch, push it, open a PR.</p>
-
-<pre><code>git switch -c feature/svm-classifier</code></pre>
-
+<p><mark class="hl">This is how teams actually collaborate: create a feature branch, push it, open a PR.</mark></p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git switch -c feature/svm-classifier</code></pre></div>
 <p>Finish <code>src/train_svm.py</code>:</p>
-
-<pre><code>"""
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>"""
 train_svm.py — Support Vector Machine classifier with grid search.
 """
 
@@ -969,20 +946,17 @@ if __name__ == "__main__":
 
     print("Training SVM with GridSearchCV...")
     model = train_svm(X_train, y_train)
-    save_model(model)</code></pre>
-
-<pre><code>git add src/train_svm.py
+    save_model(model)</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add src/train_svm.py
 git commit -m "Add SVM classifier with GridSearchCV hyperparameter tuning"
 
-git push -u origin feature/svm-classifier</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>...
- * [new branch]      feature/svm-classifier -> feature/svm-classifier
-Branch 'feature/svm-classifier' set up to track remote branch 'feature/svm-classifier' from 'origin'.</code></pre>
+git push -u origin feature/svm-classifier</code></pre></div>
 
+<div class="output-card" data-label="What you will see"><pre><code>...
+ * [new branch]      feature/svm-classifier -&gt; feature/svm-classifier
+Branch 'feature/svm-classifier' set up to track remote branch 'feature/svm-classifier' from 'origin'.</code></pre></div>
 <p>On GitHub, you'll see a prompt on the repo page: "Compare &amp; pull request." Click it and fill in the form:</p>
-
-<pre><code>Title: Add SVM classifier with GridSearchCV tuning
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>Title: Add SVM classifier with GridSearchCV tuning
 
 Description:
 ## What does this PR do?
@@ -995,11 +969,9 @@ hyperparameter tuning using GridSearchCV (5-fold CV).
 - gamma: ['scale', 'auto']
 
 ## Testing
-Run: python src/train_svm.py</code></pre>
-
+Run: python src/train_svm.py</code></pre></div>
 <p>After review and approval, click "Merge pull request" on GitHub. Then, locally:</p>
-
-<pre><code><span class="c"># pull the merged changes back down</span>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># pull the merged changes back down</span>
 git switch main
 git pull origin main
 
@@ -1007,65 +979,50 @@ git pull origin main
 git push origin --delete feature/svm-classifier
 
 <span class="c"># delete the local one too</span>
-git branch -d feature/svm-classifier</code></pre>
+git branch -d feature/svm-classifier</code></pre></div>
 </div>
-
 <div class="act-block">
-<p class="act-eyebrow">Act 8</p>
-<h2>Tagging a release</h2>
 
+<h2 id="tagging-a-release" style="--acc:var(--orange)"><span class="h-icon"><svg class="icon"><use href="#icon-tag"></use></svg></span><span>Act 8: Tagging a release</span></h2>
 <p>The project now has three models. Time to mark this point as <code>v1.0</code>.</p>
-
 <h3 class="step-heading">Step 8.1 — create the tag</h3>
-
-<pre><code><span class="c"># an annotated tag, with a message</span>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># an annotated tag, with a message</span>
 git tag -a v1.0 -m "First stable release: Logistic Regression, Random Forest, and SVM classifiers"
 
-git tag</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>v1.0</code></pre>
+git tag</code></pre></div>
 
-<pre><code>git show v1.0</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>tag v1.0
+<div class="output-card" data-label="What you will see"><pre><code>v1.0</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git show v1.0</code></pre></div>
+
+<div class="output-card" data-label="What you will see"><pre><code>tag v1.0
 Tagger: Your Name &lt;you@example.com&gt;
 Date:   Mon Jan 15 10:30:00 2024 +0800
 
 First stable release: Logistic Regression, Random Forest, and SVM classifiers
 
-commit e4d5c6b (HEAD -> main, tag: v1.0)
-...</code></pre>
-
-<pre><code>git push origin v1.0</code></pre>
-
+commit e4d5c6b (HEAD -&gt; main, tag: v1.0)
+...</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git push origin v1.0</code></pre></div>
 <p>On GitHub, this shows up as a proper Release. It's a nice, professional touch on a portfolio.</p>
 </div>
-
 <div class="act-block">
-<p class="act-eyebrow">Act 9</p>
-<h2>Handling a merge conflict</h2>
 
+<h2 id="handling-a-merge-conflict" style="--acc:var(--sky)"><span class="h-icon"><svg class="icon"><use href="#icon-alert"></use></svg></span><span>Act 9: Handling a merge conflict</span></h2>
 <div class="scenario"><strong>Scenario</strong>You and a teammate both edit <code>src/preprocess.py</code> at the same time. When you try to merge, Git finds a genuine conflict.</div>
-
 <h3 class="step-heading">Step 9.1 — simulate the conflict</h3>
-
-<pre><code>git switch -c branch-a</code></pre>
-
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git switch -c branch-a</code></pre></div>
 <p>Change <code>test_size</code> in <code>split_data()</code>:</p>
-<pre><code><span class="c"># branch-a version</span>
-def split_data(df, test_size=0.25, random_state=42):  # changed to 0.25</code></pre>
-
-<pre><code>git add src/preprocess.py
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># branch-a version</span>
+def split_data(df, test_size=0.25, random_state=42):  # changed to 0.25</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add src/preprocess.py
 git commit -m "Change test split size to 25% for larger test set"
 git switch main
 
-git switch -c branch-b</code></pre>
-
+git switch -c branch-b</code></pre></div>
 <p>Change the same line, differently:</p>
-<pre><code><span class="c"># branch-b version</span>
-def split_data(df, test_size=0.15, random_state=42):  # changed to 0.15</code></pre>
-
-<pre><code>git add src/preprocess.py
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># branch-b version</span>
+def split_data(df, test_size=0.15, random_state=42):  # changed to 0.15</code></pre></div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add src/preprocess.py
 git commit -m "Reduce test split size to 15% for more training data"
 git switch main
 
@@ -1073,78 +1030,60 @@ git switch main
 git merge branch-a
 
 <span class="c"># branch-b conflicts</span>
-git merge branch-b</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>Auto-merging src/preprocess.py
+git merge branch-b</code></pre></div>
+
+<div class="output-card" data-label="What you will see"><pre><code>Auto-merging src/preprocess.py
 CONFLICT (content): Merge conflict in src/preprocess.py
-Automatic merge failed; fix conflicts and then commit the result.</code></pre>
-
+Automatic merge failed; fix conflicts and then commit the result.</code></pre></div>
 <h3 class="step-heading">Step 9.2 — resolve it</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git status</code></pre></div>
 
-<pre><code>git status</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>On branch main
+<div class="output-card" data-label="What you will see"><pre><code>On branch main
 You have unmerged paths.
   (fix conflicts and run "git commit")
 
 Unmerged paths:
   (use "git add &lt;file&gt;..." to mark resolution)
-        both modified:   src/preprocess.py</code></pre>
-
+        both modified:   src/preprocess.py</code></pre></div>
 <p>Open <code>src/preprocess.py</code>. The conflicted section:</p>
-<pre><code>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
 def split_data(df, test_size=0.25, random_state=42):
 =======
 def split_data(df, test_size=0.15, random_state=42):
-&gt;&gt;&gt;&gt;&gt;&gt;&gt; branch-b</code></pre>
-
+&gt;&gt;&gt;&gt;&gt;&gt;&gt; branch-b</code></pre></div>
 <p>You talk it over with your teammate and land on 0.20, the original default:</p>
-<pre><code>def split_data(df, test_size=0.20, random_state=42):</code></pre>
-
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>def split_data(df, test_size=0.20, random_state=42):</code></pre></div>
 <p>Delete the <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code>, <code>=======</code>, and <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code> markers entirely, then:</p>
-<pre><code>git add src/preprocess.py
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add src/preprocess.py
 git commit -m "Resolve merge conflict: keep default test_size=0.20"
 
 <span class="c"># clean up</span>
 git branch -d branch-a
-git branch -d branch-b</code></pre>
+git branch -d branch-b</code></pre></div>
 </div>
-
 <div class="act-block">
-<p class="act-eyebrow">Act 10 &middot; advanced</p>
-<h2>Reset, to undo local mistakes</h2>
 
+<h2 id="reset-to-undo-local-mistakes" style="--acc:var(--violet)"><span class="h-icon"><svg class="icon"><use href="#icon-undo"></use></svg></span><span>Act 10 · advanced: Reset, to undo local mistakes</span></h2>
 <div class="scenario"><strong>Scenario</strong>You made three commits locally that turn out to be completely wrong. None of them have been pushed, so it's safe to reset them away entirely.</div>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git log --oneline -5</code></pre></div>
 
-<pre><code>git log --oneline -5</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>d3e4f5a (HEAD -> main) WIP: bad experiment attempt 3
+<div class="output-card" data-label="What you will see"><pre><code>d3e4f5a (HEAD -&gt; main) WIP: bad experiment attempt 3
 c2b3d4e WIP: bad experiment attempt 2
 a1b2c3d WIP: bad experiment attempt 1
-f1e2d3c Resolve merge conflict: keep default test_size=0.20</code></pre>
-
+f1e2d3c Resolve merge conflict: keep default test_size=0.20</code></pre></div>
 <p>You want to go back to <code>f1e2d3c</code>, right before the three bad commits, and throw them away entirely:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code><span class="c"># permanently removes those 3 commits and their changes</span>
+git reset --hard f1e2d3c</code></pre></div>
 
-<pre><code><span class="c"># permanently removes those 3 commits and their changes</span>
-git reset --hard f1e2d3c</code></pre>
-<p class="out-label">Output</p>
-<pre class="output"><code>HEAD is now at f1e2d3c Resolve merge conflict: keep default test_size=0.20</code></pre>
-
+<div class="output-card" data-label="What you will see"><pre><code>HEAD is now at f1e2d3c Resolve merge conflict: keep default test_size=0.20</code></pre></div>
 <p>Those three commits are gone, and your code is back to that exact state.</p>
-
-<blockquote class="warn"><p>Only do this when the commits haven't been pushed. If they have, use <code>git revert</code> instead.</p></blockquote>
+<blockquote class="warn"><p><mark class="hl">Only do this when the commits haven't been pushed. If they have, use <code>git revert</code> instead.</mark></p></blockquote>
 </div>
-
-<hr>
-
-<h2>The final history</h2>
-
+<hr/>
+<h2 id="the-final-history" style="--acc:var(--pink)"><span class="h-icon"><svg class="icon"><use href="#icon-table"></use></svg></span><span>The final history</span></h2>
 <p>After all ten acts, the project's history looks like this:</p>
-
-<pre><code>git log --oneline --graph --all</code></pre>
-
-<figure>
-<svg viewBox="0 0 640 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The final commit graph of the project: a main line of commits from the initial gitignore through the baseline model, a fast-forward merge of the random forest branch, a bug and its revert, a hotfix, a proper merge commit bringing in the SVM feature branch tagged v1.0, and finally a merge commit resolving the branch-a and branch-b conflict at the tip.">
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git log --oneline --graph --all</code></pre></div>
+<div class="svg-diagram"><svg viewBox="0 0 640 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The final commit graph of the project: a main line of commits from the initial gitignore through the baseline model, a fast-forward merge of the random forest branch, a bug and its revert, a hotfix, a proper merge commit bringing in the SVM feature branch tagged v1.0, and finally a merge commit resolving the branch-a and branch-b conflict at the tip.">
   <style> .c1{fill:#1B6B5C;} .c2{fill:#9A6B2E;} .lbl{font-family:'JetBrains Mono',monospace;font-size:10.5px;fill:#1C1C1C;} .lbl2{font-family:'Inter',sans-serif;font-size:10px;fill:#6B6B6B;} .ln{stroke:#B9BDC2;stroke-width:1.5;} .tagbox{fill:#E7F1EE;stroke:#1B6B5C;stroke-width:1;} </style>
 
   <line x1="60" y1="390" x2="60" y2="60" class="ln"/>
@@ -1175,21 +1114,13 @@ git reset --hard f1e2d3c</code></pre>
   <circle cx="130" cy="32" r="5" class="c1"/><text x="140" y="20" class="lbl2">a7c8d9e branch-a: 25%</text>
   <path d="M60,45 Q95,20 130,10" class="ln" fill="none"/>
   <circle cx="130" cy="10" r="5" class="c2"/><text x="140" y="8" class="lbl2">d4e5f6a branch-b: 15%</text>
-</svg>
-<figcaption>Fig. 2 — the final commit graph, main running bottom to top, with the SVM and conflict branches merging back in</figcaption>
-</figure>
-
-<p>Notice that <code>tag: v1.0</code> sits on <code>e4d5c6b</code>, the exact commit that was <code>HEAD</code> back in Act 8 when the tag was created, not on the current tip. Tags are fixed pointers. They mark one commit permanently and don't drift as <code>main</code> keeps advancing, unlike branches, which always slide forward to the latest commit. That's exactly what makes them useful for releases: <code>v1.0</code> will always mean "the SVM release," no matter how many commits pile up on <code>main</code> afterward.</p>
-
-<p>This log tells the whole story: what got built, what broke, what got fixed, and what got tried along the way, including Act 9's conflict (both <code>a7c8d9e</code> and <code>d4e5f6a</code> show up, joined by a real conflict-resolution commit) and Act 10's three discarded commits, which vanished from history entirely once <code>git reset --hard</code> ran.</p>
-
-<hr>
-
-<h2>The workflow, distilled</h2>
-
-<p>This is the loop you'll repeat on pretty much every ML project from here on:</p>
-
-<pre><code>Start of every work session:
+</svg><div class="cap"><span class="fig-no">Fig. 2</span> the final commit graph, main running bottom to top, with the SVM and conflict branches merging back in</div></div>
+<p>Notice that <code>tag: v1.0</code> sits on <code>e4d5c6b</code>, the exact commit that was <code>HEAD</code> back in Act 8 when the tag was created, not on the current tip. <mark class="hl">Tags are fixed pointers.</mark> They mark one commit permanently and don't drift as <code>main</code> keeps advancing, unlike branches, which always slide forward to the latest commit. That's exactly what makes them useful for releases: <mark class="hl"><code>v1.0</code> will always mean "the SVM release," no matter how many commits pile up on <code>main</code> afterward.</mark></p>
+<p><mark class="hl">This log tells the whole story: what got built, what broke, what got fixed, and what got tried along the way</mark>, including Act 9's conflict (both <code>a7c8d9e</code> and <code>d4e5f6a</code> show up, joined by a real conflict-resolution commit) and Act 10's three discarded commits, which vanished from history entirely once <code>git reset --hard</code> ran.</p>
+<hr/>
+<h2 id="the-workflow-distilled" style="--acc:var(--mint)"><span class="h-icon"><svg class="icon"><use href="#icon-check"></use></svg></span><span>The workflow, distilled</span></h2>
+<p><mark class="hl">This is the loop you'll repeat on pretty much every ML project from here on:</mark></p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>Start of every work session:
 ─────────────────────────────
 git switch main
 git pull origin main
@@ -1231,25 +1162,35 @@ git restore .        ← the nuclear option
 Emergency — undo a commit that's already pushed:
 ─────────────────────────────
 git revert HEAD
-git push</code></pre>
-
-<h2>What to do next</h2>
-
-<p>You've now finished the Git &amp; GitHub mini-series, Articles 1 and 2. A few concrete next steps: create a GitHub repo for your next ML project today, practice the feature-branch workflow on something you're already working on, and write a real <code>.gitignore</code> for every project from here on, not just this one.</p>
-
+git push</code></pre></div>
+<h2 id="what-to-do-next" style="--acc:var(--orange)"><span class="h-icon"><svg class="icon"><use href="#icon-check"></use></svg></span><span>What to do next</span></h2>
+<p>You've now finished the Git &amp; GitHub mini-series, Articles 1 and 2. A few concrete next steps: create a GitHub repo for your next ML project today, practice the feature-branch workflow on something you're already working on, and <mark class="hl">write a real <code>.gitignore</code> for every project from here on, not just this one.</mark></p>
 <p>Worth learning next: DVC for versioning data files and model artifacts alongside Git (covered in the next article in this series), GitHub Actions for running tests and deployments automatically on every push, pre-commit hooks to run formatters and linters before every commit, and Conventional Commits if you're on a larger team and want a structured commit message format.</p>
-
 <p>A few portfolio habits worth building now: pin three to five ML projects on your GitHub profile, give each one a README with actual results and instructions for running it, use tags to mark working versions, and clear notebook cell output before committing, so diffs stay readable.</p>
+<p>You're equipped to manage ML projects properly now. <mark class="hl">Every commit is a small, honest record of what you did and why, and that record is worth keeping clean.</mark></p>
 
-<p>You're equipped to manage ML projects properly now. Every commit is a small, honest record of what you did and why, and that record is worth keeping clean.</p>
-
+    <div class="article-end"><p><strong>You've finished Article 2.</strong> Next up: <a href="Article_3_Git_DVC_Heart_Disease_Project.html">Article 3, Git + DVC</a>. It picks up exactly where this one stops.</p></div>
+    <div class="notes"><h3>Notes</h3><p id="fn1">1. Verified by running the article's exact code (Python 3, scikit-learn, <code>random_state=42</code>, <code>stratify=y</code>, <code>test_size=0.2</code>) end to end: test accuracy comes out to 93.33%, reproducibly. The original draft cited 97% here; this version corrects it to match what you'll actually see running the code.</p></div>
+  </main>
 </div>
-</article>
 
-<footer>
-<p id="fn1">1. Verified by running the article's exact code (Python 3, scikit-learn, <code>random_state=42</code>, <code>stratify=y</code>, <code>test_size=0.2</code>) end to end: test accuracy comes out to 93.33%, reproducibly. The original draft cited 97% here; this version corrects it to match what you'll actually see running the code.</p>
-<p>MLOps for ML practitioners &middot; Article 2 of the series</p>
+<footer class="site-footer">
+  <div class="f-left">MLOps for ML practitioners &middot; Article 2 of the series</div>
+  <div class="f-right"><a href="#top">Back to top ↑</a></div>
 </footer>
-
+<script>
+(function(){
+  document.querySelectorAll('.code-card').forEach(function(c){
+    var b=c.querySelector('.copy-btn'),e=c.querySelector('code');
+    if(!b||!e)return;
+    b.addEventListener('click',function(){
+      var tx=e.innerText,
+          done=function(){var o=b.innerHTML;b.innerHTML='<svg class="icon"><use href="#icon-tick"></use></svg> Copied';setTimeout(function(){b.innerHTML=o;},1600);};
+      if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(tx).then(done,done);}
+      else{var ta=document.createElement('textarea');ta.value=tx;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(x){}document.body.removeChild(ta);done();}
+    });
+  });
+})();
+</script>
 </body>
 </html>
