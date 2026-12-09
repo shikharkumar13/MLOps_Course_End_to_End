@@ -1,518 +1,953 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Docker in action — Dockerizing a real ML project</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Docker in action: serving the heart disease model from a container · MLOps series</title>
+<meta name="description" content="A full hands-on project. We take the model you versioned with DVC in Article 3, wrap it in a small web API, pack everything into a Docker image, and run it as a service anyone can send patients to.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Atkinson+Hyperlegible+Next:ital,wght@0,200..800;1,200..800&family=Inter:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root{
-    --bg:#FDFDFB; --text:#1C1C1C; --text-muted:#6B6B6B;
-    --accent:#1B6B5C; --accent-soft:#E7F1EE;
-    --code-bg:#F5F5F3; --code-border:#E8E8E5; --border:#E5E5E2;
-    --amber:#9A6B2E; --amber-soft:#FAF3E8; --maxw:952px;
-  }
-  *{box-sizing:border-box;}
-  body{ margin:0; background:var(--bg); color:var(--text); font-family:'Lora', Georgia, serif; font-size:19px; line-height:1.75; -webkit-font-smoothing:antialiased; }
-  .wrap{ max-width:var(--maxw); margin:0 auto; padding:0 24px; }
-  h1,h2,h3,h4{ font-family:'Inter', -apple-system, sans-serif; color:var(--text); font-weight:650; line-height:1.3; letter-spacing:-0.01em; }
+:root{
+  --paper:#F3F8FC;--surface:#FFFFFF;--tint:#E8F2FB;
+  --ink:#0A1A2C;--ink-soft:#2A415B;--ink-faint:#5F7690;
+  --violet:#0B6FCC;--violet-deep:#0A4F9E;--violet-soft:#E2EFFB;
+  --pink:#3FA34D;--pink-text:#0A7466;--pink-soft:#E0F5F2;
+  --mint:#0FA3A3;--mint-text:#08787A;--mint-soft:#DDF4F4;
+  --sun:#FFB627;--sun-soft:#FFF4D9;
+  --orange:#E89B00;--orange-text:#9A6400;--orange-soft:#FFF0D1;
+  --red:#D64545;--red-soft:#FDECEC;
+  --sky:#013243;--sky-text:#013243;--sky-soft:#E1ECF0;
+  --line:#D6E4F0;--line-strong:#B9CFE3;
+  --code-bg:#0B1E33;--code-head:#08172A;--code-line:#17304D;--out-bg:#071425;
+  --r-s:8px;--r-m:14px;--r-l:22px;
+  --font-d:'Bricolage Grotesque','Arial Rounded MT Bold',sans-serif;
+  --font-b:'Atkinson Hyperlegible Next','Atkinson Hyperlegible',-apple-system,'Segoe UI',sans-serif;
+  --font-m:'JetBrains Mono','SFMono-Regular',Consolas,monospace;
+  --maxw:952px;
+}
+*,*::before,*::after{box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font-b);font-size:18.5px;font-weight:450;line-height:1.72;-webkit-font-smoothing:antialiased;}
+a{color:var(--violet-deep);text-decoration-color:rgba(11,111,204,.35);text-underline-offset:3px;text-decoration-thickness:2px;}
+a:hover{text-decoration-color:currentColor;}
+::selection{background:var(--pink);color:#fff;}
+:focus-visible{outline:3px solid var(--pink);outline-offset:2px;border-radius:4px;}
+.icon{width:1em;height:1em;display:inline-block;vertical-align:-.15em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
 
-  header.masthead{ padding:64px 0 8px; }
-  .kicker{ font-family:'Inter', sans-serif; font-size:13px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; color:var(--accent); margin-bottom:14px; }
-  h1.title{ font-size:34px; margin:0 0 14px; line-height:1.2; }
-  p.dek{ font-family:'Lora', serif; font-style:italic; font-size:20px; color:var(--text-muted); margin:0 0 28px; line-height:1.55; }
-  .meta-line{ font-family:'Inter', sans-serif; font-size:13.5px; color:var(--text-muted); padding-bottom:32px; border-bottom:1px solid var(--border); margin-bottom:40px; }
+.shell{max-width:1060px;margin:0 auto;padding:0 clamp(16px,4vw,44px);}
+.hero-shell{max-width:1360px;margin:0 auto;padding:0 clamp(12px,2.5vw,28px);}
 
-  article{ padding-bottom:60px; }
-  article p{ margin:0 0 22px; }
-  h2{ font-size:25px; margin:52px 0 18px; }
-  h3{ font-size:19px; margin:32px 0 12px; color:var(--text); }
-  h2 small{ display:block; font-family:'JetBrains Mono', monospace; font-weight:500; font-size:12px; color:var(--accent); letter-spacing:0.08em; margin-bottom:8px; text-transform:uppercase; }
+/* ---------- Hero ---------- */
+.hero{position:relative;margin:clamp(16px,2.5vw,28px) 0 clamp(36px,5vw,56px);padding:clamp(36px,5.5vw,68px) clamp(22px,5vw,76px);background:var(--violet);color:#fff;border-radius:var(--r-l);overflow:hidden;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(28px,4vw,52px);align-items:center;}
+.hero::before{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:var(--violet-deep);right:-120px;top:-160px;}
+.hero::after{content:"";position:absolute;width:180px;height:180px;border-radius:50%;background:var(--pink);left:-70px;bottom:-90px;opacity:.9;}
+.hero-copy,.hero-art{position:relative;z-index:1;}
+.hero-eyebrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-weight:600;font-size:.95rem;color:rgba(255,255,255,.86);margin-bottom:20px;}
+.hero-eyebrow .badge{background:var(--sun);color:var(--ink);font-family:var(--font-d);font-weight:800;padding:4px 13px;border-radius:999px;font-size:.92rem;}
+h1.title{font-family:var(--font-d);font-weight:800;font-size:clamp(2.2rem,4.6vw,3.8rem);line-height:1.03;letter-spacing:-.025em;margin:0 0 20px;max-width:20ch;color:#fff;}
+.hero-sub{font-size:clamp(1.02rem,1.5vw,1.16rem);color:rgba(255,255,255,.95);max-width:62ch;margin:0 0 24px;}
+.hero-chips{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:24px;}
+.chip{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.13);border:1.5px solid rgba(255,255,255,.28);padding:7px 14px 7px 10px;border-radius:999px;font-size:.88rem;font-weight:600;color:#fff;}
+.chip .icon{width:1.15em;height:1.15em;}
+.chip:nth-child(1) .icon{color:var(--sun);}
+.chip:nth-child(2) .icon{color:#7FF0D2;}
+.chip:nth-child(3) .icon{color:#C5F27A;}
+.chip:nth-child(4) .icon{color:#9FD6FF;}
+.hero-links{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.92rem;color:rgba(255,255,255,.85);}
+.hero-links a{color:#fff;font-weight:700;text-decoration-color:rgba(255,255,255,.45);}
+.hero-links span{display:flex;gap:6px;align-items:center;}
 
-  a{ color:var(--accent); }
+.hero-art{display:flex;flex-direction:column;align-items:center;}
+.blueprint{width:min(300px,100%);border:2.5px dashed rgba(255,255,255,.75);border-radius:var(--r-m);padding:14px 16px 14px;font-family:var(--font-m);font-size:.8rem;color:#fff;background:rgba(255,255,255,.06);}
+.bp-title{font-weight:700;margin-bottom:10px;}
+.bp-title .kw{color:#C5F27A;}
+.bp-title .cn{color:var(--sun);}
+.commits{display:flex;align-items:center;justify-content:center;gap:0;}
+.commits i{width:26px;height:26px;border-radius:50%;background:#fff;color:var(--violet-deep);font-style:normal;font-weight:700;display:grid;place-items:center;font-size:.72rem;}
+.commits b{width:22px;height:2.5px;background:rgba(255,255,255,.8);display:block;}
+.fan{width:min(370px,100%);height:44px;display:block;}
+.fan path{stroke:rgba(255,255,255,.7);stroke-width:2;fill:none;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;}
+.objs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:min(400px,100%);}
+.obj{border-radius:12px;padding:10px 10px 9px;font-family:var(--font-m);font-size:.72rem;line-height:1.5;color:var(--ink);box-shadow:0 6px 0 rgba(14,34,56,.28);animation:stamp .5s cubic-bezier(.3,1.5,.6,1) both;text-align:center;}
+.obj b{display:block;font-family:var(--font-d);font-size:1rem;font-weight:800;margin-bottom:3px;}
+.obj span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.o1{background:var(--sun);transform:rotate(-4deg);animation-delay:.25s;}
+.o2{background:#7FF0D2;transform:rotate(2deg);animation-delay:.45s;}
+.o3{background:#C5F27A;transform:rotate(-1.5deg);animation-delay:.65s;}
+@keyframes stamp{from{opacity:0;translate:0 -26px;scale:.85;}to{opacity:1;translate:0 0;scale:1;}}
+.art-cap{margin:18px 0 0;font-family:var(--font-d);font-weight:700;font-size:.95rem;color:rgba(255,255,255,.9);text-align:center;}
 
-  code{ font-family:'JetBrains Mono', monospace; font-size:0.82em; background:var(--code-bg); border:1px solid var(--code-border); padding:0.1em 0.4em; border-radius:4px; color:#2B2B2B; }
-  pre{ background:var(--code-bg); border:1px solid var(--code-border); border-radius:8px; padding:16px 20px; overflow-x:auto; margin:0 0 20px; }
-  pre code{ background:none; border:none; padding:0; font-size:14px; line-height:1.6; color:#2B2B2B; white-space:pre; }
-  pre.output{ background:#F0F2F1; border-color:#DEE3E0; }
-  pre.output code{ color:#3A4441; }
-  .c{ color:#8A8F98; }
-  .out-label{ font-family:'Inter', sans-serif; font-size:12px; font-weight:600; color:var(--text-muted); letter-spacing:0.04em; text-transform:uppercase; margin:0 0 6px; }
+/* ---------- Article (single column, no sidebar) ---------- */
+.article{max-width:var(--maxw);margin:0 auto;padding-bottom:40px;}
+.article h2{--acc:var(--violet);font-family:var(--font-d);font-weight:800;font-size:clamp(1.5rem,2.6vw,1.95rem);line-height:1.15;letter-spacing:-.015em;margin:64px 0 18px;scroll-margin-top:24px;display:flex;align-items:center;gap:14px;}
+.article h2 .h-icon{width:2.6rem;height:2.6rem;flex:none;display:grid;place-items:center;background:var(--acc);color:#fff;border-radius:12px;transform:rotate(-4deg);box-shadow:0 4px 0 rgba(14,34,56,.18);}
+.article h2 .h-icon .icon{width:1.35rem;height:1.35rem;stroke-width:2;}
+.article h3{font-family:var(--font-d);font-weight:700;font-size:1.22rem;margin:34px 0 10px;scroll-margin-top:24px;color:var(--ink);}
+.article p{margin:0 0 17px;}
+.article p.lead{font-size:1.15rem;color:var(--ink-soft);}
+.article ul,.article ol{margin:0 0 20px;padding-left:1.35em;}
+.article li{margin-bottom:8px;padding-left:.2em;}
+.article ul li::marker{color:var(--pink);font-size:1.15em;}
+.article ol li::marker{color:var(--violet);font-family:var(--font-d);font-weight:800;}
+.article strong{font-weight:750;color:var(--ink);}
+.article mark.hl{color:inherit;font-weight:600;padding:.04em .22em;margin:0 -.04em;border-radius:.3em;-webkit-box-decoration-break:clone;box-decoration-break:clone;background:linear-gradient(100deg,rgba(255,213,79,0) 0,#FFE48C .5em,#FFE48C calc(100% - .5em),rgba(255,213,79,0) 100%);}
+.article blockquote mark.hl{background:linear-gradient(100deg,rgba(255,190,40,0) 0,#FFD45C .5em,#FFD45C calc(100% - .5em),rgba(255,190,40,0) 100%);}
+.article blockquote.warn mark.hl{background:linear-gradient(100deg,rgba(255,213,79,0) 0,#FFE48C .5em,#FFE48C calc(100% - .5em),rgba(255,213,79,0) 100%);}
+.article mark.hl code{background:rgba(255,255,255,.55);}
+.article mark.hl strong{font-weight:800;}
+.article hr{border:0;height:6px;width:110px;margin:52px auto;border-radius:6px;background:linear-gradient(90deg,var(--violet) 0 20%,var(--pink) 20% 40%,var(--mint) 40% 60%,var(--sun) 60% 80%,var(--sky) 80% 100%);}
+.article code{font-family:var(--font-m);font-size:.84em;background:var(--pink-soft);padding:.12em .4em;border-radius:6px;color:var(--pink-text);}
+.article blockquote{margin:22px 0;padding:16px 20px;border-left:5px solid var(--sun);background:var(--sun-soft);border-radius:0 var(--r-m) var(--r-m) 0;color:var(--ink);}
+.article blockquote.warn{border-left-color:var(--red);background:var(--red-soft);}
+.article blockquote p{margin:0 0 10px;color:inherit;}
+.article blockquote > :last-child{margin-bottom:0;}
+.article blockquote .code-card,.article blockquote .output-card{margin-top:10px;}
 
-  blockquote{ margin:22px 0; padding:16px 20px; background:var(--accent-soft); border-left:3px solid var(--accent); border-radius:0 6px 6px 0; font-size:17.5px; }
-  blockquote.warn{ background:var(--amber-soft); border-left-color:var(--amber); }
-  blockquote p{ margin:0 0 10px; } blockquote p:last-child{ margin-bottom:0; }
-  blockquote strong{ color:var(--text); }
+/* contents cards */
+.toc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:8px 0 24px;}
+.toc-card{--acc:var(--violet);display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;padding:12px 14px;background:var(--surface);border:2px solid var(--violet-soft);border-radius:var(--r-m);text-decoration:none;color:var(--ink);font-weight:600;font-size:.93rem;line-height:1.3;transition:transform .15s,border-color .15s,box-shadow .15s;}
+.toc-card:hover{transform:translateY(-2px);border-color:var(--acc);box-shadow:0 5px 0 var(--violet-soft);}
+.toc-card small{display:block;font-weight:700;font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:2px;}
+.tc-icon{width:2.1rem;height:2.1rem;display:grid;place-items:center;background:var(--acc);color:#fff;border-radius:10px;transform:rotate(-4deg);}
+.tc-icon .icon{width:1.1rem;height:1.1rem;stroke-width:2;}
 
-  ul, ol{ margin:0 0 22px; padding-left:24px; } li{ margin-bottom:8px; }
-  hr{ border:none; border-top:1px solid var(--border); margin:44px 0; }
+/* tables */
+.table-wrap{overflow-x:auto;margin:22px 0 28px;border-radius:var(--r-m);border:2px solid var(--violet-soft);background:var(--surface);}
+.article table{width:100%;border-collapse:collapse;font-size:.92rem;line-height:1.5;}
+.article thead th{background:var(--violet);color:#fff;font-family:var(--font-d);font-weight:700;text-align:left;padding:12px 16px;font-size:.92rem;}
+.article tbody td{font-weight:450;padding:11px 16px;border-bottom:1px solid var(--line);vertical-align:top;}
+.article tbody tr:last-child td{border-bottom:none;}
+.article tbody tr:nth-child(even){background:#F5F9FD;}
+.article table.terms td:first-child{font-weight:700;white-space:nowrap;}
+.article table.ref td code{white-space:nowrap;}
+.article table.ref td[colspan]{background:var(--tint);font-family:var(--font-d);color:var(--violet-deep);padding:9px 16px;}
+.article table.errors td code{overflow-wrap:anywhere;}
+.article table.errors td:first-child{min-width:230px;}
 
-  figure{ margin:32px 0; } figure svg{ width:100%; height:auto; display:block; }
-  figcaption{ font-family:'Inter', sans-serif; font-size:13px; color:var(--text-muted); text-align:center; margin-top:12px; }
+/* code */
+.code-card{margin:22px 0 26px;border-radius:var(--r-m);overflow:hidden;background:var(--code-bg);box-shadow:0 6px 0 var(--violet-soft);}
+.code-card .code-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 14px;background:var(--code-head);border-bottom:1px solid var(--code-line);}
+.code-card .dots{display:flex;gap:6px;}
+.code-card .dots span{width:10px;height:10px;border-radius:50%;display:block;}
+.code-card .dots span:nth-child(1){background:var(--pink);}
+.code-card .dots span:nth-child(2){background:var(--sun);}
+.code-card .dots span:nth-child(3){background:var(--mint);}
+.code-card .lang{font-family:var(--font-m);font-size:.72rem;color:#7E9CC0;margin-right:auto;margin-left:6px;}
+.code-card .copy-btn{font-family:var(--font-b);font-weight:600;font-size:.76rem;color:#DCEBFA;background:rgba(255,255,255,.06);border:1px solid #23456B;border-radius:7px;padding:4px 10px;cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .15s,border-color .15s;}
+.code-card .copy-btn:hover{background:var(--violet);border-color:var(--violet);color:#fff;}
+.code-card .copy-btn .icon{width:.95em;height:.95em;}
+.code-card pre{margin:0;padding:16px 20px;overflow-x:auto;font-size:.85rem;line-height:1.65;}
+.code-card code,.output-card code,.diagram-card code{font-family:var(--font-m);font-size:1em;line-height:inherit;background:none;padding:0;border-radius:0;white-space:pre;}
+.code-card code{color:#E6F1FF;}
+.code-card .c{color:#7F9CBB;font-style:italic;}
+.code-card .del,.output-card .del{color:#FF8A80;}
+.code-card .add,.output-card .add{color:#A6E36B;}
 
-  table{ width:100%; border-collapse:collapse; margin:0 0 24px; font-family:'Inter', sans-serif; font-size:14.5px; }
-  th{ text-align:left; background:var(--accent-soft); padding:8px 12px; font-weight:600; border-bottom:1px solid var(--border); }
-  td{ padding:8px 12px; border-bottom:1px solid var(--border); }
+.output-card{margin:-26px 0 26px;border-radius:0 0 var(--r-m) var(--r-m);overflow:hidden;background:var(--out-bg);border-top:2px dashed #23456B;box-shadow:0 6px 0 var(--violet-soft);position:relative;z-index:1;}
+.output-card.solo{margin:16px 0 26px;border-radius:var(--r-m);border-top:none;}
+.output-card::before{content:"What you will see";display:block;font-family:var(--font-b);font-weight:700;font-size:.74rem;color:#A6E36B;padding:9px 20px 0;}
+.output-card pre{margin:0;padding:4px 20px 16px;overflow-x:auto;font-size:.82rem;line-height:1.6;}
+.output-card code{color:#BFD6EE;}
+.output-card .c{color:#7F9CBB;}
 
-  .line-section{ margin:36px 0; padding:20px 22px; background:#fff; border:1px solid var(--border); border-radius:8px; }
-  .line-section h4{ font-family:'JetBrains Mono', monospace; font-size:16px; font-weight:600; color:var(--accent); margin:0 0 12px; }
-  .line-section p{ margin:0 0 10px; } .line-section p:last-child{ margin-bottom:0; }
-  .plain{ font-family:'Inter',sans-serif; font-size:13px; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.03em; }
+.diagram-card{margin:22px 0 26px;border-radius:var(--r-m);overflow:hidden;position:relative;border:2.5px dashed var(--line-strong);background:var(--surface);}
+.diagram-card::before{content:"folder view";position:absolute;top:10px;right:14px;font-family:var(--font-b);font-weight:700;font-size:.74rem;color:var(--violet);}
+.diagram-card pre{margin:0;padding:26px 22px 20px;overflow-x:auto;line-height:1.45;font-size:.86rem;}
+.diagram-card code{color:var(--violet-deep);font-weight:500;}
+.diagram-card .c{color:var(--ink-faint);font-weight:400;}
 
-  sup.fn{ font-family:'Inter', sans-serif; font-size:12px; } sup.fn a{ color:var(--accent); text-decoration:none; }
+/* figures */
+.svg-diagram{margin:24px 0 28px;padding:22px 20px 18px;background:var(--surface);border:2px solid var(--violet-soft);border-radius:var(--r-m);overflow-x:auto;}
+.svg-diagram svg{width:100%;min-width:560px;height:auto;display:block;}
+.svg-diagram .cap{font-size:.88rem;font-weight:500;color:var(--ink-soft);text-align:center;margin-top:14px;}
+.svg-diagram .fig-no{display:inline-block;font-family:var(--font-d);font-weight:800;font-size:.78rem;color:#fff;background:var(--violet);padding:2px 9px;border-radius:999px;margin-right:6px;}
 
-  footer{ max-width:var(--maxw); margin:0 auto; padding:0 24px 64px; font-family:'Inter', sans-serif; font-size:14px; color:var(--text-muted); border-top:1px solid var(--border); padding-top:28px; }
-  footer p{ margin:0 0 10px; } footer a{ color:var(--accent); }
+/* step labels, command entries */
+.step{display:flex;width:fit-content;max-width:100%;align-items:flex-start;line-height:1.4;gap:8px;margin:30px 0 8px;padding:5px 14px 5px 12px;border-radius:999px;background:var(--violet-soft);color:var(--violet-deep);font-family:var(--font-d);font-weight:800;font-size:.95rem;}
+.step::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--violet);margin-top:.45em;}
+.command-entry{margin-top:38px;}
+.command-entry h3{display:inline-block;font-family:var(--font-m);font-size:1.02rem;font-weight:700;background:var(--code-bg);color:#E6F1FF;padding:6px 14px;border-radius:10px;box-shadow:0 4px 0 var(--violet-soft);margin:0 0 14px;}
+.label{font-family:var(--font-d);font-weight:700;color:var(--violet-deep);}
+sup.fn{font-size:.7em;font-weight:700;}
+sup.fn a{text-decoration:none;color:var(--violet);}
+
+/* end card, notes, footer */
+.article-end{margin-top:56px;padding:30px 30px;border-radius:var(--r-l);background:var(--violet);color:#fff;position:relative;overflow:hidden;}
+.article-end::after{content:"";position:absolute;width:140px;height:140px;border-radius:50%;background:var(--sun);right:-50px;bottom:-60px;}
+.article-end p{margin:0;font-size:1.06rem;color:rgba(255,255,255,.92);position:relative;z-index:1;max-width:62ch;}
+.article-end a{color:#fff;font-weight:700;text-decoration-color:rgba(255,255,255,.5);}
+.notes{margin-top:44px;padding:22px 24px;border-radius:var(--r-m);background:var(--surface);border:2px solid var(--violet-soft);font-size:.88rem;color:var(--ink-soft);}
+.notes h3{margin:0 0 10px;font-size:1rem;}
+.notes p{margin:0 0 8px;}
+.notes code{font-size:.84em;}
+footer.site-footer{border-top:2px solid var(--violet-soft);margin-top:30px;padding:22px clamp(16px,4vw,44px) 40px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;max-width:1060px;margin-left:auto;margin-right:auto;}
+footer.site-footer .f-left{font-size:.88rem;font-weight:500;color:var(--ink-faint);}
+footer.site-footer a{font-size:.9rem;font-weight:600;}
+
+@media(max-width:960px){ .hero{grid-template-columns:1fr;} }
+@media(max-width:520px){
+  .article h2 .h-icon{width:2.2rem;height:2.2rem;}
+  .obj{font-size:.66rem;padding:9px 8px;}
+  .toc-grid{grid-template-columns:1fr;}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto;}.obj{animation:none;}.toc-card{transition:none;}}
+/* ---- series additions ---- */
+.objs.four{grid-template-columns:repeat(4,1fr);width:min(460px,100%);gap:10px;}
+.objs.four .obj{padding:10px 6px 9px;}
+.o4{background:#9FD6FF;transform:rotate(3deg);animation-delay:.85s;}
+.commits i.wide{width:auto;padding:0 8px;border-radius:13px;}
+.output-card[data-label]::before{content:attr(data-label);}
+/* step headings (Article 2) */
+.article h3.step-heading{display:flex;width:fit-content;max-width:100%;align-items:flex-start;gap:8px;margin:30px 0 10px;padding:5px 14px 5px 12px;border-radius:999px;background:var(--violet-soft);color:var(--violet-deep);font-family:var(--font-d);font-weight:800;font-size:.98rem;line-height:1.4;}
+.article h3.step-heading::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--violet);margin-top:.45em;}
+/* act blocks (Article 2) */
+.act-block{margin:56px 0 0;padding:6px 28px 20px;background:var(--surface);border:2px solid var(--violet-soft);border-radius:var(--r-l);box-shadow:0 6px 0 var(--violet-soft);}
+.act-block > h2{margin-top:22px;}
+/* cards: tools (0), concepts (4), line sections (5), step cards (6), gap boxes (12) */
+.tool,.concept,.line-section,.step-card,.gapbox{--acc:var(--violet);margin:22px 0;padding:18px 22px;background:var(--surface);border:2px solid var(--violet-soft);border-left:6px solid var(--acc);border-radius:var(--r-m);}
+.tool h3,.concept h4,.line-section h4{margin:0 0 8px;font-family:var(--font-d);font-weight:800;font-size:1.15rem;color:var(--ink);}
+.line-section h4{font-family:var(--font-m);font-size:1rem;color:var(--violet-deep);}
+.tool p:last-child,.concept p:last-child,.line-section p:last-child,.step-card p:last-child,.gapbox p:last-child{margin-bottom:0;}
+.concept p,.line-section p{margin:0 0 10px;}
+.tool .where{display:inline-block;margin:0 0 12px;padding:3px 12px;border-radius:999px;background:var(--violet-soft);color:var(--violet-deep);font-family:var(--font-d);font-weight:700;font-size:.85rem;}
+.tool .where.later{background:var(--orange-soft);color:var(--orange-text);border:1.5px dashed var(--orange);}
+.tool .tag,.line-section .plain,.concept .label{font-family:var(--font-d);font-weight:800;font-size:.78rem;letter-spacing:.05em;text-transform:uppercase;color:var(--pink-text);}
+.step-card .num{display:inline-block;margin-right:8px;padding:2px 10px;border-radius:999px;background:var(--violet);color:#fff;font-family:var(--font-d);font-weight:800;font-size:.8rem;}
+.step-card p{margin:10px 0 0;}
+.gapbox strong{color:var(--violet-deep);}
+/* scenario (2, 3) and gotcha (7.5) */
+.scenario{margin:0 0 20px;padding:16px 20px;border-radius:var(--r-m);background:var(--mint-soft);border-left:5px solid var(--mint);}
+.scenario > strong:first-child{display:block;margin-bottom:4px;font-family:var(--font-d);font-weight:800;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mint-text);}
+.gotcha{margin:22px 0;padding:16px 20px;border-left:5px solid var(--red);background:var(--red-soft);border-radius:0 var(--r-m) var(--r-m) 0;}
+.gotcha p{margin:0 0 10px;} .gotcha p:last-child{margin-bottom:0;}
+/* tables */
+.article td.chk{text-align:center;font-weight:700;}
+.article table.plain td:first-child{font-weight:450 !important;}
+.article .hl-note{font-size:.95rem;color:var(--ink-soft);margin:0 0 26px;padding:10px 16px;background:var(--surface);border:2px dashed var(--line);border-radius:var(--r-m);width:fit-content;max-width:100%;}
+.article tbody td:first-child{font-weight:700;}
+.article table.chk-table th:not(:first-child){text-align:center;}
+.article code,.article pre{font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0;}
+@media(max-width:600px){.act-block{padding:4px 12px 14px;border-radius:var(--r-m);}.tool,.concept,.line-section,.step-card,.gapbox{padding:14px 14px;}}
 </style>
 </head>
 <body>
+<svg style="display:none" aria-hidden="true"><defs>
+<symbol id="icon-why" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2 1-1.2 1.8v.6"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-book" viewBox="0 0 24 24"><path d="M3 5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v15a2 2 0 0 0-2-2H3z"/><path d="M21 5a2 2 0 0 0-2-2h-5a2 2 0 0 0-2 2v15a2 2 0 0 1 2-2h7z"/></symbol>
+<symbol id="icon-list" viewBox="0 0 24 24"><line x1="9" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="9" y1="18" x2="21" y2="18"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-layers" viewBox="0 0 24 24"><polygon points="12,3 22,8 12,13 2,8"/><polyline points="2,12.5 12,17.5 22,12.5"/><polyline points="2,16.5 12,21.5 22,16.5"/></symbol>
+<symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 3v12"/><polyline points="7,10 12,15 17,10"/><path d="M4 20h16"/></symbol>
+<symbol id="icon-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><polygon points="10,8 16,12 10,16" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="6,9 10,12 6,15"/><line x1="12" y1="15" x2="17" y2="15"/></symbol>
+<symbol id="icon-cloud" viewBox="0 0 24 24"><path d="M7 19h10a4.5 4.5 0 0 0 .6-8.96A6 6 0 0 0 6.2 10 4.5 4.5 0 0 0 7 19z"/><path d="M12 16v-5"/><polyline points="9.5,13.5 12,11 14.5,13.5"/></symbol>
+<symbol id="icon-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><line x1="6" y1="7.2" x2="6" y2="16.8"/><path d="M18 9.2c0 4.5-6 4-11.2 7.8"/></symbol>
+<symbol id="icon-undo" viewBox="0 0 24 24"><polyline points="9,4 4,9 9,14"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11h-4"/></symbol>
+<symbol id="icon-pr" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="19" r="2.2"/><line x1="6" y1="7.2" x2="6" y2="16.8"/><path d="M18 16.8V9a3 3 0 0 0-3-3h-4"/><polyline points="13,3.5 10.5,6 13,8.5"/></symbol>
+<symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10v-6z"/><line x1="9.2" y1="9.2" x2="14.8" y2="14.8"/><line x1="14.8" y1="9.2" x2="9.2" y2="14.8"/></symbol>
+<symbol id="icon-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.6"/><path d="M16.2 14.1A5 5 0 0 1 21.5 19.5"/></symbol>
+<symbol id="icon-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><line x1="12" y1="9.5" x2="12" y2="14"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-table" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="1.5"/><line x1="2" y1="9" x2="22" y2="9"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15.5" y1="3" x2="15.5" y2="21"/></symbol>
+<symbol id="icon-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.5l3 3 6-6.5"/></symbol>
+<symbol id="icon-tick" viewBox="0 0 24 24"><path d="M4 12.5 L9.5 18 L20 5"/></symbol>
+<symbol id="icon-copy-btn" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="1.6"/><path d="M5 16H4.5A1.5 1.5 0 0 1 3 14.5v-10A1.5 1.5 0 0 1 4.5 3h10A1.5 1.5 0 0 1 16 4.5V5"/></symbol>
+<symbol id="icon-arrow-up" viewBox="0 0 24 24"><line x1="12" y1="20" x2="12" y2="5"/><polyline points="6,11 12,5 18,11"/></symbol>
+<symbol id="icon-map" viewBox="0 0 24 24"><polygon points="2,6 8,3.5 16,6.5 22,4 22,18 16,20.5 8,17.5 2,20"/><line x1="8" y1="3.5" x2="8" y2="17.5"/><line x1="16" y1="6.5" x2="16" y2="20.5"/></symbol>
+<symbol id="icon-columns" viewBox="0 0 24 24"><path d="M3 8 12 3l9 5"/><line x1="3" y1="21" x2="21" y2="21"/><line x1="6" y1="10" x2="6" y2="18"/><line x1="10" y1="10" x2="10" y2="18"/><line x1="14" y1="10" x2="14" y2="18"/><line x1="18" y1="10" x2="18" y2="18"/></symbol>
+<symbol id="icon-flow" viewBox="0 0 24 24"><rect x="2" y="3" width="7" height="5" rx="1.2"/><rect x="15" y="10" width="7" height="5" rx="1.2"/><rect x="2" y="16" width="7" height="5" rx="1.2"/><path d="M9 5.5h3a2 2 0 0 1 2 2V12h1"/><path d="M15 12.5h-1V16.5a2 2 0 0 1-2 2H9"/></symbol>
+<symbol id="icon-compare" viewBox="0 0 24 24"><polyline points="16,3 20,7 16,11"/><line x1="4" y1="7" x2="20" y2="7"/><polyline points="8,13 4,17 8,21"/><line x1="20" y1="17" x2="4" y2="17"/></symbol>
+<symbol id="icon-box" viewBox="0 0 24 24"><path d="M12 2.5 21 7v10l-9 4.5L3 17V7z"/><polyline points="3,7 12,11.5 21,7"/><line x1="12" y1="11.5" x2="12" y2="21.5"/></symbol>
+<symbol id="icon-plug" viewBox="0 0 24 24"><path d="M7 3v5"/><path d="M17 3v5"/><path d="M5 8h14v3a7 7 0 0 1-14 0z"/><path d="M12 18v3.5"/></symbol>
+<symbol id="icon-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+<symbol id="icon-chart" viewBox="0 0 24 24"><line x1="3" y1="21" x2="21" y2="21"/><rect x="5" y="12" width="3" height="7" rx=".8"/><rect x="10.5" y="7" width="3" height="12" rx=".8"/><rect x="16" y="3" width="3" height="16" rx=".8"/></symbol>
+<symbol id="icon-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-zap" viewBox="0 0 24 24"><polygon points="13,2 4,14 11,14 10,22 20,9.5 13,9.5"/></symbol>
+<symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><polyline points="12,6.5 12,12 15.5,14"/></symbol>
+<symbol id="icon-tag" viewBox="0 0 24 24"><path d="M3 12.5V4a1 1 0 0 1 1-1h8.5L21 11.5 12.5 20z"/><circle cx="7.5" cy="7.5" r="1.4" fill="currentColor" stroke="none"/></symbol>
+<symbol id="icon-rocket" viewBox="0 0 24 24"><path d="M12 2.5c3.5 2.5 5 6 5 10l-2.5 3h-5L7 12.5c0-4 1.5-7.5 5-10z"/><circle cx="12" cy="9" r="1.7"/><path d="M7 12.5 4 15l1.5 3.5 4-3"/><path d="M17 12.5 20 15l-1.5 3.5-4-3"/><path d="M10.5 18.5 12 22l1.5-3.5"/></symbol>
+<symbol id="icon-trophy" viewBox="0 0 24 24"><path d="M7 3h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4a3 3 0 0 0 3 4"/><path d="M17 5h3a3 3 0 0 1-3 4"/><line x1="12" y1="13" x2="12" y2="17"/><path d="M8 21h8l-1-4H9z"/></symbol>
+</defs></svg>
 
-<header class="masthead">
-  <div class="wrap">
-    <p class="kicker">MLOps for ML practitioners &middot; Article 5</p>
-    <h1 class="title">Docker in action: Dockerizing a real ML project</h1>
-    <p class="dek">A full hands-on walkthrough: containerizing a heart disease prediction API, with every line of the Dockerfile explained in plain words.</p>
-    <p class="meta-line">Part of the MLOps series &middot; read Article 4 first &middot; next up: Flask for ML deployment</p>
-  </div>
-</header>
+<div class="hero-shell" id="top">
+  <section class="hero">
+    <div class="hero-copy">
+      <div class="hero-eyebrow"><span class="badge">Article 5</span> MLOps for ML practitioners · about 30 minutes</div>
+      <h1 class="title">Docker in action: serving the heart disease model from a container</h1>
+      <p class="hero-sub">A full hands-on project. We take the model you versioned with DVC in Article 3, wrap it in a small web API, pack everything into a Docker image, and run it as a service anyone can send patients to.</p>
+      <div class="hero-chips"><div class="chip"><svg class="icon"><use href="#icon-box"></use></svg> Every line explained</div><div class="chip"><svg class="icon"><use href="#icon-check"></use></svg> Health checks</div><div class="chip"><svg class="icon"><use href="#icon-shield"></use></svg> Non-root user</div><div class="chip"><svg class="icon"><use href="#icon-database"></use></svg> Swap models with DVC</div></div>
+      <div class="hero-links"><span>Read <a href="Article_4_Docker_Fundamentals_and_Dockerfile.html">Article 4, Docker fundamentals</a> first &middot; next up: <a href="Article_6_Flask_for_ML_Deployment.html">Article 6, Flask for ML deployment</a></span></div>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <div class="blueprint">
+        <div class="bp-title"><span class="kw">docker run</span> -p <span class="cn">8000:5000</span> heart-disease-api</div>
+        <div class="commits"><i class="wide">model</i><b></b><i class="wide">image</i><b></b><i class="wide">API</i></div>
+      </div>
+      <svg class="fan" viewBox="0 0 330 44" preserveAspectRatio="none"><path d="M165 0 C165 24 55 18 55 44"/><path d="M165 0 C165 24 165 18 165 44"/><path d="M165 0 C165 24 275 18 275 44"/></svg>
+      <div class="objs"><div class="obj o1"><b>build</b><span>docker build</span></div><div class="obj o2"><b>run</b><span>docker run</span></div><div class="obj o3"><b>share</b><span>docker push</span></div></div>
+      <p class="art-cap">Build it once, run it anywhere</p>
+    </div>
+  </section>
+</div>
+<div class="shell">
+  <main class="article">
+    <p class="hl-note"><mark class="hl">Yellow highlights</mark> mark the main point of a paragraph. Short on time, or coming back to revise? Read those first.</p>
+<p class="lead">In Article 3 you built a heart disease model, versioned its data with DVC and tagged the release <code>v1.0</code>. In Article 4 you learned how Docker works on a small practice project. This article joins the two: we put the <code>v1.0</code> model inside a Docker image, as a service that answers prediction requests.</p>
+<p>This is what "deploying a model" usually means in practice. Training happens once. After that, other programs (a hospital app, a website, a report generator) need to send the model a patient and get an answer back, many times a day, from a computer that isn't yours. <mark class="hl">Docker makes sure that computer runs exactly the same Python, packages and model you tested.</mark></p>
+<p>By the end you will have:</p>
+<ul>
+<li>a new Git branch of the Article 3 project, starting from the <code>v1.0</code> release;</li>
+<li>a small web API, <code>app.py</code>, that loads the model and returns predictions;</li>
+<li>a Dockerfile where you understand every line, including three new instructions: <code>USER</code>, <code>HEALTHCHECK</code> and <code>EXPOSE</code> in real use;</li>
+<li>a running container that answers prediction requests, checks its own health, and stops cleanly;</li>
+<li>a way to try a different model version in the same image, without rebuilding;</li>
+<li>everything committed and pushed, so code, data, model and environment are all versioned.</li>
+</ul>
+<blockquote>
+<p><strong>Before you start, check that you have:</strong></p>
+<ul>
+<li><strong>The Article 3 project</strong>, <code>heart_disease_dvc</code>, with the <code>v1.0</code> tag and its data pushed to your DVC remote. If you followed Article 3, you have this. (On a new computer: <code>git clone</code> it from GitHub, then <code>dvc pull</code>, as in Article 3, Part 7.)</li>
+<li><strong>That project's virtual environment</strong> switched on (<code>source .venv/bin/activate</code>; Git Bash on Windows: <code>source .venv/Scripts/activate</code>).</li>
+<li><strong>Docker installed and running</strong> (Article 4, Part 4). <code>docker version</code> should show both a Client and a Server block.</li>
+</ul>
+</blockquote>
+<h3>How to read this article</h3>
+<p>The conventions are the same as in Articles 2 to 4. Every output ("What you will see") came from actually running these commands. Container IDs, commit IDs, times and image sizes will differ on your computer. As in Article 4, the Python base image used here was a local stand-in, because the computer used couldn't reach Docker Hub.<sup class="fn"><a href="#fn5">5</a></sup> Everything built on top of it is real.</p>
+<hr/>
+<h2 id="covers" style="--acc:var(--violet)"><span class="h-icon"><svg class="icon"><use href="#icon-list"></use></svg></span><span>What this article covers</span></h2>
+<nav aria-label="Contents" class="toc-grid"><a class="toc-card" href="#words" style="--acc:var(--pink)"><span class="tc-icon"><svg class="icon"><use href="#icon-book"></use></svg></span><span><small>Glossary</small>A few words before we start</span></a><a class="toc-card" href="#plan" style="--acc:var(--mint)"><span class="tc-icon"><svg class="icon"><use href="#icon-terminal"></use></svg></span><span><small>Section</small>The plan</span></a><a class="toc-card" href="#part-1" style="--acc:var(--orange)"><span class="tc-icon"><svg class="icon"><use href="#icon-flow"></use></svg></span><span><small>Part 1</small>Start from the release</span></a><a class="toc-card" href="#part-2" style="--acc:var(--sky)"><span class="tc-icon"><svg class="icon"><use href="#icon-check"></use></svg></span><span><small>Part 2</small>The API, and testing it without Docker</span></a><a class="toc-card" href="#part-3" style="--acc:var(--violet)"><span class="tc-icon"><svg class="icon"><use href="#icon-box"></use></svg></span><span><small>Part 3</small>The Dockerfile, line by line</span></a><a class="toc-card" href="#part-4" style="--acc:var(--pink)"><span class="tc-icon"><svg class="icon"><use href="#icon-chart"></use></svg></span><span><small>Part 4</small>Build and run</span></a><a class="toc-card" href="#part-5" style="--acc:var(--mint)"><span class="tc-icon"><svg class="icon"><use href="#icon-target"></use></svg></span><span><small>Part 5</small>Talk to the model</span></a><a class="toc-card" href="#part-6" style="--acc:var(--orange)"><span class="tc-icon"><svg class="icon"><use href="#icon-layers"></use></svg></span><span><small>Part 6</small>Look inside, change code, stop</span></a><a class="toc-card" href="#part-7" style="--acc:var(--sky)"><span class="tc-icon"><svg class="icon"><use href="#icon-play"></use></svg></span><span><small>Part 7</small>Try another model without rebuilding</span></a><a class="toc-card" href="#part-8" style="--acc:var(--violet)"><span class="tc-icon"><svg class="icon"><use href="#icon-branch"></use></svg></span><span><small>Part 8</small>Version the Docker files with Git</span></a><a class="toc-card" href="#part-9" style="--acc:var(--pink)"><span class="tc-icon"><svg class="icon"><use href="#icon-cloud"></use></svg></span><span><small>Part 9</small>Sharing the image</span></a><a class="toc-card" href="#next" style="--acc:var(--mint)"><span class="tc-icon"><svg class="icon"><use href="#icon-layers"></use></svg></span><span><small>Section</small>Where this goes next</span></a><a class="toc-card" href="#cheat" style="--acc:var(--orange)"><span class="tc-icon"><svg class="icon"><use href="#icon-terminal"></use></svg></span><span><small>Section</small>Commands from this article</span></a><a class="toc-card" href="#summary" style="--acc:var(--sky)"><span class="tc-icon"><svg class="icon"><use href="#icon-check"></use></svg></span><span><small>Wrap-up</small>Summary</span></a></nav>
+<hr/>
+<h2 id="words" style="--acc:var(--pink)"><span class="h-icon"><svg class="icon"><use href="#icon-book"></use></svg></span><span>A few words before we start</span></h2>
+<p>Docker words (image, container, port, volume and so on) were explained in <a href="Article_4_Docker_Fundamentals_and_Dockerfile.html#words">Article 4's glossary</a>. Here are the new ones. Article 6 explains the web words in much more depth; here you only need the basic idea.</p>
+<div class="table-wrap">
+<table class="terms">
+<thead><tr><th>Word</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td>Model serving</td><td>Keeping a trained model running so other programs can ask it for predictions at any time.</td></tr>
+<tr><td>Inference</td><td>Using a trained model to make a prediction. Training learns; inference answers.</td></tr>
+<tr><td>API</td><td>Application Programming Interface: a fixed set of requests one program can send another, and the answers it gets back.</td></tr>
+<tr><td>Web API</td><td>An API you talk to over the web (HTTP), by sending requests to addresses like <code>http://localhost:8000/predict</code>.</td></tr>
+<tr><td>HTTP</td><td>The language web browsers and web servers use to talk. A <em>request</em> goes in, a <em>response</em> comes back.</td></tr>
+<tr><td>Endpoint (route)</td><td>One address in an API that does one job, such as <code>/health</code> or <code>/predict</code>.</td></tr>
+<tr><td>GET / POST</td><td>Two kinds of HTTP request. GET means "give me something". POST means "here is some data, do something with it".</td></tr>
+<tr><td>JSON</td><td>A simple text format for data, written with curly brackets: <code>{"age": 63, "sex": 1}</code>. It's how our API receives patients and sends answers.</td></tr>
+<tr><td>Status code</td><td>A number in every HTTP response that says how it went: <code>200</code> means OK, <code>400</code> means "your request was wrong".</td></tr>
+<tr><td>Flask</td><td>A small, popular Python library for writing web APIs. Article 6 is all about it.</td></tr>
+<tr><td>Health check</td><td>A regular test that a service is still working, usually by calling a <code>/health</code> endpoint.</td></tr>
+<tr><td>curl</td><td>A command-line program that sends web requests and prints the answer. It comes with macOS, Linux and Git Bash.</td></tr>
+<tr><td>127.0.0.1 / 0.0.0.0</td><td>Two special network addresses. <code>127.0.0.1</code> means "only this machine itself". <code>0.0.0.0</code>, when a server listens on it, means "accept connections from anywhere". Explained with a demo in Part 5.</td></tr>
+<tr><td>Root / non-root user</td><td><code>root</code> is the all-powerful administrator account on Linux. A non-root user is an ordinary account with limited rights.</td></tr>
+<tr><td>Read-only mount</td><td>A folder made visible inside a container that the container can read but not change.</td></tr>
+</tbody>
+</table>
+</div>
+<hr/>
+<h2 id="plan" style="--acc:var(--mint)"><span class="h-icon"><svg class="icon"><use href="#icon-terminal"></use></svg></span><span>The plan</span></h2>
+<div class="svg-diagram"><svg viewBox="0 0 690 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Article 3's project, at tag v1.0, holds the code in Git and the model in DVC. dvc checkout puts models/model.pkl on disk. docker build packs app.py, the model and the Python packages into an image. docker run starts a container serving the API on port 5000, which you reach as localhost:8000 with curl.">
+<defs><marker id="r1a" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#1B6B5C"/></marker></defs>
+<style> .r1b{fill:#F5F5F3;stroke:#1C1C1C;stroke-width:1.2;} .r1g{fill:#E7F1EE;stroke:#1B6B5C;stroke-width:1.2;} .r1o{fill:#FAF3E8;stroke:#9A6B2E;stroke-width:1.2;} .r1t{font-family:'Inter',sans-serif;font-size:12.5px;font-weight:700;fill:#1C1C1C;} .r1s{font-family:'Inter',sans-serif;font-size:10.5px;fill:#6B6B6B;} .r1c{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;fill:#1B6B5C;} .r1f{font-family:'JetBrains Mono',monospace;font-size:10px;fill:#1C1C1C;} .r1l{stroke:#1B6B5C;stroke-width:1.5;fill:none;} </style>
+<rect x="10" y="20" width="182" height="150" rx="10" class="r1b"/>
+<text x="101" y="42" text-anchor="middle" class="r1t">Article 3's project</text>
+<text x="101" y="58" text-anchor="middle" class="r1s">branch docker-api, from tag v1.0</text>
+<text x="26" y="84" class="r1f">app.py</text><text x="184" y="84" text-anchor="end" class="r1s" dx="-6">new, Git</text>
+<text x="26" y="102" class="r1f">Dockerfile</text><text x="184" y="102" text-anchor="end" class="r1s" dx="-6">new, Git</text>
+<text x="26" y="120" class="r1f">requirements-api.txt</text><text x="184" y="120" text-anchor="end" class="r1s" dx="-6">Git</text>
+<text x="26" y="138" class="r1f">models/model.pkl</text><text x="184" y="138" text-anchor="end" class="r1s" dx="-6">DVC</text>
+<text x="101" y="160" text-anchor="middle" class="r1s">(data/, src/ … stay out)</text>
+<path d="M194,95 L266,95" class="r1l" marker-end="url(#r1a)"/><text x="231" y="87" text-anchor="middle" class="r1c" font-size="9.5">docker build</text>
+<rect x="270" y="40" width="160" height="110" rx="10" class="r1o"/>
+<text x="350" y="64" text-anchor="middle" class="r1t">Image</text>
+<text x="350" y="80" text-anchor="middle" class="r1s">heart-disease-api:v1</text>
+<text x="350" y="102" text-anchor="middle" class="r1s">Python 3.13 + packages</text>
+<text x="350" y="118" text-anchor="middle" class="r1s">+ app.py + model v1.0</text>
+<text x="350" y="134" text-anchor="middle" class="r1s">(never changes)</text>
+<path d="M432,95 L496,95" class="r1l" marker-end="url(#r1a)"/><text x="464" y="87" text-anchor="middle" class="r1c">docker run</text>
+<rect x="500" y="40" width="180" height="110" rx="10" class="r1g"/>
+<text x="590" y="64" text-anchor="middle" class="r1t">Container heart-api</text>
+<text x="590" y="84" text-anchor="middle" class="r1s">Flask API running,</text>
+<text x="590" y="100" text-anchor="middle" class="r1s">listening on port 5000</text>
+<text x="590" y="126" text-anchor="middle" class="r1c">/health   /predict</text>
+<path d="M590,206 L590,154" class="r1l" marker-end="url(#r1a)"/>
+<rect x="470" y="206" width="210" height="36" rx="9" class="r1b"/>
+<text x="575" y="229" text-anchor="middle" class="r1f">curl localhost:8000/predict</text>
+<text x="420" y="228" text-anchor="end" class="r1s" dx="-6">you send a patient, it answers</text>
+</svg><div class="cap"><span class="fig-no">Fig. 1</span> from Article 3's versioned project to a running prediction service</div></div>
+<p>We work inside the Article 3 project, on a new branch. We add four things: an API (<code>app.py</code>), a short package list for it (<code>requirements-api.txt</code>), a <code>Dockerfile</code>, and a <code>.dockerignore</code>. The trained model, <code>models/model.pkl</code>, already exists, because DVC looks after it. Docker packs the API, the packages and the model into one image. Here's the project when we're done (new files marked):</p>
+<div class="diagram-card"><pre><code>heart_disease_dvc/
+├── app.py                  (new: the web API)
+├── requirements-api.txt    (new: packages the API needs)
+├── Dockerfile              (new: the recipe for the image)
+├── .dockerignore           (new: what to leave out of the build)
+├── examples/               (new: sample patients to send to the API)
+├── models/model.pkl        (from Article 3, managed by DVC)
+├── src/, data/, dvc.yaml,  (from Article 3, unchanged,
+│   params.yaml, ...         and kept out of the image)
+└── requirements.txt        (from Article 3)</code></pre></div>
+<h3>Why copy the trained model in, instead of training inside Docker?</h3>
+<p>Some tutorials put <code>RUN python train.py</code> in the Dockerfile, so the model is trained while the image builds. We won't, for three reasons:</p>
+<ul>
+<li><strong>The model is already versioned.</strong> DVC recorded exactly which data, settings and code produced <code>v1.0</code>, and Article 3 measured its scores. <mark class="hl">Training again inside Docker would create a new, unrecorded model.</mark></li>
+<li><strong>The training data would have to go into the image.</strong> That makes the image bigger, and patient data shouldn't travel with a service that only needs the model.</li>
+<li><strong>Building would take as long as training.</strong> For a deep learning model, that could be hours, every time you change one line of the API.</li>
+</ul>
+<p>So the rule is: <mark class="hl"><strong>train and version with Git + DVC; serve with Docker.</strong></mark></p>
+<hr/>
+<h2 id="part-1" style="--acc:var(--orange)"><span class="h-icon"><svg class="icon"><use href="#icon-flow"></use></svg></span><span>Part 1: Start from the release</span></h2>
+<p>Open a terminal in the Article 3 project folder. Recall how Article 3 ended: the <code>main</code> branch holds newer, 597-patient data whose model scored worse, while the tag <code>v1.0</code> marks the official release. We want to serve the release. First, check that the project is clean:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git status</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>On branch main
+Your branch is up to date with 'origin/main'.
 
-<article>
-<div class="wrap">
-
-<p>Article 4 covered what Docker is, how it works, and how to write a Dockerfile. Now we put it into practice. We'll take a small, working machine learning project, a heart disease prediction service, and containerize it start to finish.</p>
-
-<p>By the end you'll have a real ML project packaged into a Docker image, a Dockerfile where you understand every single line, a running container serving predictions over an API, and the confidence to Dockerize your own projects.</p>
-
-<p>We'll go slowly, because the goal here is understanding, not just copying commands.</p>
-
-<hr>
-
-<h2><small>Part 1</small>The project we're containerizing</h2>
-<p>A small ML service that predicts whether a patient has heart disease from their health measurements, in two parts: a training script that trains a model and saves it, and a prediction API, using Flask, that loads the saved model and serves predictions over HTTP.</p>
-
-<pre><code>heart_disease_docker/
-├── Dockerfile              ← the recipe (we'll write this)
-├── .dockerignore           ← files to exclude from the image
-├── requirements.txt        ← Python dependencies
-├── train.py                ← trains and saves the model
-├── app.py                  ← Flask API that serves predictions
-├── data/
-│   └── heart.csv           ← the dataset
-└── models/
-    └── model.pkl           ← the trained model (created by train.py)</code></pre>
-
-<hr>
-
-<h2><small>Part 2</small>Building the ML project, before Docker</h2>
-
-<h3>Step 2.1 — the requirements file</h3>
-<p><code>requirements.txt</code> lists the exact packages and versions the project needs:</p>
-<pre><code>scikit-learn==1.4.0
-pandas==2.2.0
-numpy==1.26.4
-joblib==1.3.2
-flask==3.0.0</code></pre>
-<blockquote><p>Pinning exact versions with <code>==</code> matters for reproducibility: it guarantees the container installs the same versions every single time.</p></blockquote>
-
-<h3>Step 2.2 — the training script</h3>
-<p><code>train.py</code> loads the data, trains a Random Forest, and saves the model:</p>
-<pre><code>"""train.py — Train a heart disease classifier and save it."""
-import pandas as pd
-import joblib
+nothing to commit, working tree clean</code></pre></div>
+<h3 class="step-heading">Step 1.1 — a new branch, starting at v1.0</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git switch -c docker-api v1.0</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>Switched to a new branch 'docker-api'</code></pre></div>
+<p>Recall from Article 1 that <code>git switch -c &lt;name&gt;</code> creates a new branch and moves onto it. Adding a starting point, here the tag <code>v1.0</code>, makes the branch start from that commit instead of from where you are. So <code>docker-api</code> begins exactly at the release, and our new commits will build on it. Unlike plain <code>git checkout v1.0</code> in Article 3, Part 11, this isn't a "detached HEAD": we're on a real branch, <mark class="hl">so it's safe to commit</mark>.</p>
+<h3 class="step-heading">Step 1.2 — make the data and model match</h3>
+<p>Git moved the code and the pointer files. As you learned in Article 3, <mark class="hl">the data and model on disk don't follow by themselves</mark>. Always run the pair:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>dvc checkout</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>M       data/processed/
+M       data/heart.csv
+M       models/model.pkl</code></pre></div>
+<p><code>M</code> (modified): DVC swapped in the <code>v1.0</code> versions of the data and the model from its cache. Check that this is really the release:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>dvc metrics show</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>Path          accuracy    f1      precision    recall
+metrics.json  0.918       0.9123  0.8966       0.9286</code></pre></div>
+<p>0.918 accuracy: the <code>v1.0</code> scores from Article 3. And the model file is in place:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>ls -l models</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>total 156
+-rw-r--r-- 1 root root 158921 Dec  9 18:04 model.pkl</code></pre></div>
+<p>That 155 KB file is a trained random forest, saved with <code>joblib</code> (Article 2). It's what we'll serve.</p>
+<hr/>
+<h2 id="part-2" style="--acc:var(--sky)"><span class="h-icon"><svg class="icon"><use href="#icon-check"></use></svg></span><span>Part 2: The API, and testing it without Docker</span></h2>
+<p>A model file on its own can't answer anyone. It needs a program that waits for requests, passes the data to the model and sends back the answer. That program is a <strong>web API</strong>, and we'll write it with <strong>Flask</strong>. Article 6 explains Flask in depth; here we cover just enough to understand our file.</p>
+<h3 class="step-heading">Step 2.1 — app.py</h3>
+<p>Create <code>app.py</code> in the top folder of the project:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">python</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>"""app.py: a small web API that serves the heart disease model from Article 3."""
 import os
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score
 
-df = pd.read_csv("data/heart.csv")
-
-X = df.drop(columns=["target"])
-y = df["target"]
-
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=42, stratify=y
-)
-
-model = RandomForestClassifier(n_estimators=100, max_depth=5, random_state=42)
-model.fit(X_train, y_train)
-
-accuracy = accuracy_score(y_test, model.predict(X_test))
-print(f"Model trained. Test accuracy: {accuracy:.4f}")
-
-os.makedirs("models", exist_ok=True)
-joblib.dump(model, "models/model.pkl")
-print("Model saved to models/model.pkl")</code></pre>
-
-<h3>Step 2.3 — the prediction API</h3>
-<p><code>app.py</code> is a Flask server that loads the model and returns predictions:</p>
-<pre><code>"""app.py — Flask API serving heart disease predictions."""
-from flask import Flask, request, jsonify
 import joblib
 import pandas as pd
+from flask import Flask, jsonify, request
 
-app = Flask(__name__)
-
-model = joblib.load("models/model.pkl")
-
+# the 13 measurements, in the same order the model was trained on
 FEATURES = ["age", "sex", "cp", "trestbps", "chol", "fbs", "restecg",
             "thalach", "exang", "oldpeak", "slope", "ca", "thal"]
+
+# settings come from environment variables, with sensible defaults
+MODEL_PATH = os.environ.get("MODEL_PATH", "models/model.pkl")
+MODEL_VERSION = os.environ.get("MODEL_VERSION", "unknown")
+
+app = Flask(__name__)
+model = joblib.load(MODEL_PATH)   # load the model once, when the server starts
 
 
 @app.route("/health", methods=["GET"])
 def health():
-    """Simple health check to confirm the API is running."""
-    return jsonify({"status": "healthy"})
+    """Say "I'm running", and which model version is loaded."""
+    return jsonify({"status": "ok", "model_version": MODEL_VERSION})
 
 
 @app.route("/predict", methods=["POST"])
 def predict():
-    """Accept patient data as JSON and return a prediction."""
-    data = request.get_json()
+    """Take one patient's 13 measurements as JSON and return a prediction."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "send a JSON object with the 13 measurements"}), 400
 
-    input_df = pd.DataFrame([[data[f] for f in FEATURES]], columns=FEATURES)
+    missing = [name for name in FEATURES if data.get(name) is None]
+    if missing:
+        return jsonify({"error": "some measurements are missing", "missing": missing}), 400
 
-    prediction = int(model.predict(input_df)[0])
-    probability = float(model.predict_proba(input_df)[0][1])
+    patient = pd.DataFrame([[data[name] for name in FEATURES]], columns=FEATURES)
+    prediction = int(model.predict(patient)[0])
+    probability = float(model.predict_proba(patient)[0][1])
 
     return jsonify({
-        "prediction": prediction,           # 1 = disease, 0 = no disease
-        "probability": round(probability, 4),
-        "interpretation": "Heart disease likely" if prediction == 1
-                          else "Heart disease unlikely"
+        "prediction": prediction,                        # 1 = heart disease, 0 = none
+        "probability_of_disease": round(probability, 3),
+        "model_version": MODEL_VERSION,
     })
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000)</code></pre>
-<blockquote><p><code>host="0.0.0.0"</code> is essential inside Docker. Use the default <code>127.0.0.1</code> instead and the app would only be reachable from inside the container, invisible from your laptop. More on this shortly.</p></blockquote>
+    # host="0.0.0.0" accepts connections from outside the container (see Part 5)
+    app.run(host="0.0.0.0", port=5000)</code></pre></div>
+<p>Reading it from the top:</p>
+<ul>
+<li><strong><code>FEATURES</code></strong> lists the 13 measurements in exactly the order of the columns in <code>heart.csv</code>, which is the order the model was trained on (Article 3's column table explains each one). Getting this order wrong wouldn't cause an error; <mark class="hl">the model would quietly give wrong answers</mark>. So we write it out once, clearly.</li>
+<li><strong><code>MODEL_PATH</code> and <code>MODEL_VERSION</code></strong> are read from environment variables (Article 4, Part 8) with <code>os.environ.get(name, default)</code>. This lets us change them from outside, with <code>ENV</code> in the Dockerfile or <code>-e</code> in <code>docker run</code>, without editing the code.</li>
+<li><strong><code>app = Flask(__name__)</code></strong> creates the web application.</li>
+<li><strong><code>model = joblib.load(MODEL_PATH)</code></strong> <mark class="hl">loads the model <em>once</em>, when the server starts, not once per request</mark>. Loading takes time; predicting is fast.</li>
+<li><strong><code>@app.route("/health", methods=["GET"])</code></strong> is a <em>decorator</em>: a line starting with <code>@</code> that attaches extra behaviour to the function below it. This one tells Flask: "when someone sends a GET request to <code>/health</code>, run <code>health()</code> and send back what it returns". <code>jsonify</code> turns a Python dictionary into a JSON response.</li>
+<li><strong><code>/predict</code></strong> accepts POST requests. <code>request.get_json(silent=True)</code> reads the JSON the caller sent, or gives <code>None</code> if it isn't valid JSON. Then two checks: is it a JSON object at all, and are all 13 values there? If not, <mark class="hl">we answer with status code <code>400</code> ("bad request") and a message saying what's wrong, instead of crashing</mark>.</li>
+<li>Then we build a one-row pandas table with the right column names, and ask the model for a prediction (<code>predict</code>, 0 or 1) and a probability (<code>predict_proba</code>; the second number is the probability of class 1, heart disease).</li>
+<li><strong><code>app.run(host="0.0.0.0", port=5000)</code></strong> starts Flask's built-in web server on port 5000. <mark class="hl">The <code>host="0.0.0.0"</code> part is essential in Docker</mark>; Part 5 shows what happens without it.</li>
+</ul>
+<blockquote><p><strong>Why not fill in missing values, like Article 3's pipeline did?</strong> In Article 3, <code>preprocess.py</code> filled gaps with the training set's medians. But those medians weren't saved anywhere: only the model was. <mark class="hl">So the API can't repeat that step, and it asks for all 13 values instead.</mark> Saving every preprocessing step together with the model is an important habit; Article 7.5 builds a full pipeline that does it.</p></blockquote>
+<h3 class="step-heading">Step 2.2 — the API's package list</h3>
+<p>Create <code>requirements-api.txt</code>:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">requirements.txt</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>flask==3.1.3
+scikit-learn==1.9.1
+pandas==3.1.2
+joblib==1.6.0</code></pre></div>
+<p>Why a second list, when the project already has <code>requirements.txt</code>? <mark class="hl">Because the image only needs what <em>serving</em> needs.</mark> The project's list includes DVC, which the API never uses and which would make the image much bigger. Flask is new here, and the other three versions are copied exactly from Article 3's <code>requirements.txt</code>.</p>
+<blockquote><p><strong>Keep scikit-learn's version identical.</strong> A model saved with <code>joblib</code> is a snapshot of scikit-learn's internal objects. scikit-learn's documentation warns that loading a model with a different version is not supported: it may show warnings, give different results, or fail.<sup class="fn"><a href="#fn2">2</a></sup> <mark class="hl">The model was trained with 1.9.1, so the image must use 1.9.1.</mark> Docker keeps that promise everywhere the image runs.</p></blockquote>
+<h3 class="step-heading">Step 2.3 — sample patients</h3>
+<p>We'll send the API patients written as JSON. Create a folder <code>examples</code> with three files. <code>examples/patient1.json</code>:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">json</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>{"age": 63, "sex": 1, "cp": 1, "trestbps": 145, "chol": 233, "fbs": 1, "restecg": 2,
+ "thalach": 150, "exang": 0, "oldpeak": 2.3, "slope": 3, "ca": 0, "thal": 6}</code></pre></div>
+<p><code>examples/patient2.json</code>:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">json</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>{"age": 67, "sex": 1, "cp": 4, "trestbps": 160, "chol": 286, "fbs": 0, "restecg": 2,
+ "thalach": 108, "exang": 1, "oldpeak": 1.5, "slope": 2, "ca": 3, "thal": 3}</code></pre></div>
+<p>These are the first two patients in the Cleveland data. The doctors' diagnosis was "no heart disease" for patient 1 and "heart disease" for patient 2. (Both were in the model's training set, so the model has seen them before. That's fine for a demo, but it's not a fair test of the model.<sup class="fn"><a href="#fn3">3</a></sup>) And one deliberately incomplete patient, <code>examples/incomplete.json</code>:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">json</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>{"age": 54, "sex": 0, "cp": 3, "trestbps": 130}</code></pre></div>
+<h3 class="step-heading">Step 2.4 — test it on your computer first</h3>
+<p>Before involving Docker, check that the API works at all. <mark class="hl">If something is wrong, it's much easier to find out here.</mark> Install Flask into the project's virtual environment, and start the server:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>pip install flask==3.1.3
+python app.py</code></pre></div>
+<p>Flask prints a few start-up lines (we'll read them in Part 4) ending with <code>Press CTRL+C to quit</code>, and then waits. The server keeps running, so this terminal is busy. <strong>Open a second terminal</strong> in the same folder, and send it a request with <code>curl</code>:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s http://localhost:5000/health</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>{"model_version":"unknown","status":"ok"}</code></pre></div>
+<p>It answers. (<code>-s</code>, "silent", only hides curl's progress bar.) The version says <code>unknown</code> because we haven't set <code>MODEL_VERSION</code>; the Dockerfile will. Now a prediction:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s -X POST http://localhost:5000/predict -H 'Content-Type: application/json' -d @examples/patient1.json</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>{"model_version":"unknown","prediction":0,"probability_of_disease":0.404}</code></pre></div>
+<ul>
+<li><code>-X POST</code> sends a POST request instead of curl's default GET.</li>
+<li><code>-H 'Content-Type: application/json'</code> adds a <em>header</em>, a label on the request, saying "the data I'm sending is JSON". Flask needs it to read the data as JSON.</li>
+<li><code>-d @examples/patient1.json</code> sends data; the <code>@</code> means "read it from this file". Using a file avoids typing long JSON on one line, and quoting problems in different terminals.</li>
+</ul>
+<p>Prediction 0 (no heart disease), with a 40.4% probability of disease. It works. Go back to the first terminal and press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop the server.</p>
+<hr/>
+<h2 id="part-3" style="--acc:var(--violet)"><span class="h-icon"><svg class="icon"><use href="#icon-box"></use></svg></span><span>Part 3: The Dockerfile, line by line</span></h2>
+<p>Create a <code>Dockerfile</code> in the top folder of the project:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">Dockerfile</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code># 1. Base image: the same Python version we trained with
+FROM python:3.13-slim
 
-<h3>Step 2.4 — the .dockerignore file</h3>
-<p><code>.dockerignore</code> tells Docker what not to copy into the image, keeping it lean:</p>
-<pre><code><span class="c"># Python cache</span>
-__pycache__/
-*.pyc
-*.pyo
+# 2. Show print() output and logs straight away (Article 4, Part 8)
+ENV PYTHONUNBUFFERED=1
 
-<span class="c"># Virtual environments</span>
-.venv/
-venv/
+# 3. Create an ordinary user to run the API (used at step 8)
+RUN useradd --create-home appuser
 
-<span class="c"># Git</span>
-.git/
-.gitignore
-
-<span class="c"># Jupyter</span>
-.ipynb_checkpoints/
-
-<span class="c"># Docs and misc</span>
-README.md
-*.md
-
-<span class="c"># We'll train inside the build, so raw data extras can be excluded if large</span>
-<span class="c"># (keep data/heart.csv since train.py needs it during the build)</span></code></pre>
-
-<hr>
-
-<h2><small>Part 3</small>Writing the Dockerfile, line by line</h2>
-<p>Here's the complete Dockerfile, followed by a detailed explanation of every line.</p>
-
-<pre><code><span class="c"># ===== 1. Base image =====</span>
-FROM python:3.11-slim
-
-<span class="c"># ===== 2. Environment variables =====</span>
-ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
-
-<span class="c"># ===== 3. Working directory =====</span>
+# 4. Work inside /app
 WORKDIR /app
 
-<span class="c"># ===== 4. System dependencies =====</span>
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends libgomp1 && \
-    rm -rf /var/lib/apt/lists/*
+# 5. Install the packages first, so code changes don't reinstall them
+COPY requirements-api.txt .
+RUN pip install --no-cache-dir -r requirements-api.txt
 
-<span class="c"># ===== 5. Install Python dependencies (cached layer) =====</span>
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-<span class="c"># ===== 6. Copy project files =====</span>
-COPY data/ ./data/
-COPY train.py .
+# 6. Copy the trained model, then the API code (code changes most often)
+COPY models/model.pkl models/model.pkl
 COPY app.py .
 
-<span class="c"># ===== 7. Train the model during the build =====</span>
-RUN python train.py
+# 7. Say which model this image serves
+ENV MODEL_VERSION=v1.0
 
-<span class="c"># ===== 8. Expose the API port =====</span>
+# 8. From here on, run as the ordinary user, not as root
+USER appuser
+
+# 9. Document the port, and tell Docker how to check the API is healthy
 EXPOSE 5000
+HEALTHCHECK --interval=10s --timeout=3s \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
 
-<span class="c"># ===== 9. Start the API when the container runs =====</span>
-CMD ["python", "app.py"]</code></pre>
+# 10. Start the API when a container starts
+CMD ["python", "app.py"]</code></pre></div>
+<p>You know most of these instructions from Article 4. Here's what each line does in this project:</p>
+<ol>
+<li><strong><code>FROM python:3.13-slim</code></strong>: the same Python version the model was trained with in Article 3, on a small Debian Linux.</li>
+<li><strong><code>ENV PYTHONUNBUFFERED=1</code></strong>: print output straight away. Without it, Flask's start-up messages would be stuck in a buffer, as you saw with the web server in Article 4, Part 9.</li>
+<li><strong><code>RUN useradd --create-home appuser</code></strong>: create an ordinary Linux user called <code>appuser</code>, with its own home folder. It's near the top because it never changes, so it's always cached (Article 4, Part 7). We switch to it at step 8.</li>
+<li><strong><code>WORKDIR /app</code></strong>: everything from here on happens in <code>/app</code>.</li>
+<li><strong><code>COPY requirements-api.txt .</code> then <code>RUN pip install …</code></strong>: install the packages before copying any code, so editing <code>app.py</code> doesn't reinstall them. You'll see this pay off in Part 6.</li>
+<li><strong><code>COPY models/model.pkl …</code> then <code>COPY app.py .</code></strong>: the model, then the code. The model changes less often than the code (only when you release a new model), so it goes first. Note that <code>COPY</code> copies whatever is on disk right now: that's why the <code>dvc checkout</code> in Step 1.2 matters. <mark class="hl">Build on the wrong checkout and you'd pack the wrong model.</mark></li>
+<li><strong><code>ENV MODEL_VERSION=v1.0</code></strong>: sets the version label that <code>/health</code> reports. When you build an image for another model version, change this line too.</li>
+<li><strong><code>USER appuser</code></strong>: from here on, and when the container runs, use <code>appuser</code> instead of <code>root</code>. Containers run as <code>root</code> unless told otherwise. If someone found a way to misuse our API, <mark class="hl">running as an ordinary user limits the damage they could do</mark>. It's a simple, widely recommended safety habit.</li>
+<li><strong><code>EXPOSE 5000</code> and <code>HEALTHCHECK</code></strong>: <code>EXPOSE</code> documents that the API listens on port 5000 (Article 4, Part 9). <code>HEALTHCHECK</code> is new: <mark class="hl">it tells Docker how to check that the container is actually working, not just running</mark>. Every 10 seconds (<code>--interval</code>), Docker runs the given command inside the container; here, a line of Python that calls our <code>/health</code> endpoint. If the command fails, or takes longer than 3 seconds (<code>--timeout</code>), that check counts as failed. After 3 failures in a row, Docker marks the container <code>unhealthy</code>.<sup class="fn"><a href="#fn1">1</a></sup> We use Python for the check because the slim image doesn't include <code>curl</code>.</li>
+<li><strong><code>CMD ["python", "app.py"]</code></strong>: start the API when a container starts, in exec form (Article 4, Part 8).</li>
+</ol>
+<h3 class="step-heading">Step 3.1 — the .dockerignore</h3>
+<p>Create <code>.dockerignore</code>:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">.dockerignore</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code># keep these out of the build context
+.git/
+.dvc/
+.venv/
+__pycache__/
+data/
+src/</code></pre></div>
+<p>Our Dockerfile copies only three files by name, so Docker would only send those anyway (Article 4, Part 8). The <code>.dockerignore</code> is a safety net, in case someone later adds a <code>COPY . .</code>. The most important line here is <code>.dvc/</code>: that folder holds DVC's cache, with <em>every</em> version of the data and the models. <mark class="hl">You never want that in an image.</mark></p>
+<hr/>
+<h2 id="part-4" style="--acc:var(--pink)"><span class="h-icon"><svg class="icon"><use href="#icon-chart"></use></svg></span><span>Part 4: Build and run</span></h2>
+<h3 class="step-heading">Step 4.1 — build the image</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker build -t heart-disease-api:v1 .</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>[+] Building 28.5s (12/12) FINISHED                                              docker:default
+ =&gt; [internal] load build definition from Dockerfile                                       0.0s
+ =&gt; =&gt; transferring dockerfile: 1.06kB                                                     0.0s
+ =&gt; [internal] load metadata for docker.io/library/python:3.13-slim                        0.0s
+ =&gt; [internal] load .dockerignore                                                          0.0s
+ =&gt; =&gt; transferring context: 121B                                                          0.0s
+ =&gt; [1/7] FROM docker.io/library/python:3.13-slim@sha256:dbcd75014bdf3141e0ddc280cce1c4c1  1.2s
+ =&gt; =&gt; extracting sha256:9b760a6840df5df39a85f1cd318879bbb88d72b6c2db49a0bad0d04c128006de  1.1s
+ =&gt; [internal] load build context                                                          0.0s
+ =&gt; =&gt; transferring context: 161.05kB                                                      0.0s
+ =&gt; [2/7] RUN useradd --create-home appuser                                                0.3s
+ =&gt; [3/7] WORKDIR /app                                                                     0.0s
+ =&gt; [4/7] COPY requirements-api.txt .                                                      0.0s
+ =&gt; [5/7] RUN pip install --no-cache-dir -r requirements-api.txt                          14.3s
+ =&gt; [6/7] COPY models/model.pkl models/model.pkl                                           0.0s
+ =&gt; [7/7] COPY app.py .                                                                    0.0s</code></pre></div>
+<p>(The <code>exporting</code> lines at the end are left out.) Seven steps, as in our Dockerfile. Almost all the time went on <code>pip install</code>. The build context was 161 kB: <code>app.py</code>, the package list and the 155 KB model. The image:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker images heart-disease-api</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>IMAGE                  ID             DISK USAGE   CONTENT SIZE   EXTRA
+heart-disease-api:v1   45c31229d40b        700MB          166MB        </code></pre></div>
+<p>Giving <code>docker images</code> a name lists only that image. Your size will be different (see the note on the base image), but most of it is scikit-learn, pandas, NumPy and SciPy, not our code or our model.</p>
+<h3 class="step-heading">Step 4.2 — run the container</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker run -d --init -p 8000:5000 --name heart-api heart-disease-api:v1</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>c51cccf73cc5787a8a60f9ccb31e403fa90bd3ec8e56ebb33830ef810f84d545</code></pre></div>
+<p>Every option is from Article 4: <code>-d</code> runs it in the background; <code>--init</code> lets it stop quickly (Article 4, Part 9); <code>-p 8000:5000</code> connects port 8000 on your computer to port 5000 in the container; <code>--name heart-api</code> names it. Docker printed the new container's ID.</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker ps</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>CONTAINER ID   IMAGE                  COMMAND           CREATED         STATUS                            PORTS                    NAMES
+c51cccf73cc5   heart-disease-api:v1   "python app.py"   4 seconds ago   Up 4 seconds (health: starting)   0.0.0.0:8000-&gt;5000/tcp   heart-api</code></pre></div>
+<p>Notice <code>(health: starting)</code> in the <code>STATUS</code> column. That's our <code>HEALTHCHECK</code>: the first check hasn't run yet. We'll come back to it in a moment.</p>
+<p>Now read the start-up messages:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker logs heart-api</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code> * Serving Flask app 'app'
+ * Debug mode: off
+WARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:5000
+ * Running on http://172.17.0.2:5000
+Press CTRL+C to quit</code></pre></div>
+<ul>
+<li><code>Serving Flask app 'app'</code>: Flask found our <code>app</code>.</li>
+<li><code>WARNING: This is a development server…</code>: Flask's built-in server is made for testing, and isn't built to handle many requests at once in real use. It's fine for learning. <a href="Article_6_Flask_for_ML_Deployment.html">Article 6</a> explains this warning and replaces this server with Gunicorn, a production server.</li>
+<li><code>Running on all addresses (0.0.0.0)</code>, then two addresses: <code>127.0.0.1</code> (the container itself) and <code>172.17.0.2</code>, the container's own address on Docker's private network.</li>
+<li>There are no request lines yet, because nobody has called the API.</li>
+</ul>
+<hr/>
+<h2 id="part-5" style="--acc:var(--mint)"><span class="h-icon"><svg class="icon"><use href="#icon-target"></use></svg></span><span>Part 5: Talk to the model</span></h2>
+<h3 class="step-heading">Step 5.1 — health and predictions</h3>
+<p>The same <code>curl</code> commands as in Step 2.4, but now on port 8000, the container's door:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s http://localhost:8000/health</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>{"model_version":"v1.0","status":"ok"}</code></pre></div>
+<p>This time it reports <code>v1.0</code>, from the <code>ENV</code> line in the Dockerfile.</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s -X POST http://localhost:8000/predict -H 'Content-Type: application/json' -d @examples/patient1.json
+curl -s -X POST http://localhost:8000/predict -H 'Content-Type: application/json' -d @examples/patient2.json</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>{"model_version":"v1.0","prediction":0,"probability_of_disease":0.404}
+{"model_version":"v1.0","prediction":1,"probability_of_disease":0.831}</code></pre></div>
+<p>Patient 1: prediction 0, a 40.4% probability of disease, exactly as when we ran <code>app.py</code> directly. Patient 2: prediction 1, with 83.1%. Both agree with the doctors' diagnoses. (Flask sorts the keys of a JSON answer alphabetically, which is why <code>model_version</code> comes first.)</p>
+<blockquote><p><strong>A reminder about what this is.</strong> This is a teaching model trained on 242 patients from 1988. It must never be used to make decisions about real people.</p></blockquote>
+<h3 class="step-heading">Step 5.2 — a bad request</h3>
+<p>What does the API do with an incomplete patient? Add <code>-i</code> to make curl also show the response's status line and headers:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s -i -X POST http://localhost:8000/predict -H 'Content-Type: application/json' -d @examples/incomplete.json</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>HTTP/1.1 400 BAD REQUEST
+Server: Werkzeug/3.1.9 Python/3.13.18
+Date: Wed, 09 Dec 2026 12:35:04 GMT
+Content-Type: application/json
+Content-Length: 125
+Connection: close
 
-<h3>Every line, in plain words</h3>
+{"error":"some measurements are missing","missing":["chol","fbs","restecg","thalach","exang","oldpeak","slope","ca","thal"]}</code></pre></div>
+<p>The first line is the status: <code>400 BAD REQUEST</code>. Then come headers, labels about the response: <code>Server</code> shows Flask's server (Werkzeug) and the Python version, <code>Content-Type</code> says the body is JSON. After the empty line comes the body, listing exactly which values were missing. <mark class="hl">A clear error like this is far more useful to the people calling your API than a crash.</mark> (Article 7 shows a tool, Pydantic, that does this kind of checking for you.)</p>
+<h3 class="step-heading">Step 5.3 — the health check at work</h3>
+<p>Wait ten seconds, then look again:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker ps</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>CONTAINER ID   IMAGE                  COMMAND           CREATED          STATUS                    PORTS                    NAMES
+c51cccf73cc5   heart-disease-api:v1   "python app.py"   15 seconds ago   Up 14 seconds (healthy)   0.0.0.0:8000-&gt;5000/tcp   heart-api</code></pre></div>
+<p>Now the status says <code>(healthy)</code>. Docker ran the check inside the container, our <code>/health</code> endpoint answered, and Docker recorded the result. Tools that run containers in production <mark class="hl">use exactly this signal to decide whether to send a container traffic, or to replace it</mark>. The logs show every request so far:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker logs heart-api</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code> * Serving Flask app 'app'
+ * Debug mode: off
+WARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:5000
+ * Running on http://172.17.0.2:5000
+Press CTRL+C to quit
+172.17.0.1 - - [09/Dec/2026 12:35:03] "GET /health HTTP/1.1" 200 -
+172.17.0.1 - - [09/Dec/2026 12:35:04] "POST /predict HTTP/1.1" 200 -
+172.17.0.1 - - [09/Dec/2026 12:35:04] "POST /predict HTTP/1.1" 200 -
+172.17.0.1 - - [09/Dec/2026 12:35:04] "POST /predict HTTP/1.1" 400 -
+127.0.0.1 - - [09/Dec/2026 12:35:10] "GET /health HTTP/1.1" 200 -</code></pre></div>
+<p>Our four requests came from <code>172.17.0.1</code>, which is your computer as the container sees it; the <code>400</code> is the incomplete patient. The last line came from <code>127.0.0.1</code>, the container itself: that's the <code>HEALTHCHECK</code>, running inside.</p>
+<h3 class="step-heading">Step 5.4 — why host="0.0.0.0" matters</h3>
+<p>Flask, like most servers, listens on <code>127.0.0.1</code> unless you say otherwise. <code>127.0.0.1</code> means "this machine only". On your laptop that's harmless. <mark class="hl">But inside a container, "this machine" is the container.</mark> Let's see what happens. We start a second container from the same image, but replace its command (Article 4, Part 8) with Flask's own launcher listening on <code>127.0.0.1</code>, and connect it to port 8001:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker run -d --init -p 8001:5000 --name wrong-host heart-disease-api:v1 flask --app app run --host 127.0.0.1 --port 5000
+curl -sS http://localhost:8001/health</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>5a453e43ef754d58ee8342131231c18631170395ce5f01353503ac81b36b5d67
+curl: (56) Recv failure: Connection reset by peer</code></pre></div>
+<p>(<code>-S</code> makes curl show errors even though <code>-s</code> is silent.) The connection was refused. Yet the server is running happily:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker logs wrong-host</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code> * Serving Flask app 'app'
+ * Debug mode: off
+WARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.
+ * Running on http://127.0.0.1:5000
+Press CTRL+C to quit</code></pre></div>
+<p>It says <code>Running on http://127.0.0.1:5000</code>, and only that. Docker forwarded your request to the container's network address, <code>172.17.0.x</code>, port 5000, but the server only accepts connections that come from inside the container, so it turned the request away.</p>
+<div class="svg-diagram"><svg viewBox="0 0 690 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Your computer forwards localhost:8000 into the container at its network address, port 5000. Inside, an app listening on 0.0.0.0 accepts the forwarded request. An app listening on 127.0.0.1 only accepts requests from inside the container itself, so the forwarded request is refused and curl reports connection reset by peer.">
+<defs><marker id="r2a" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#8A8F98"/></marker></defs>
+<style> .r2b{fill:#F5F5F3;stroke:#1C1C1C;stroke-width:1.2;} .r2g{fill:#E7F1EE;stroke:#1B6B5C;stroke-width:1.2;} .r2r{fill:#FCEDEA;stroke:#B4483A;stroke-width:1.2;} .r2t{font-family:'Inter',sans-serif;font-size:12.5px;font-weight:700;fill:#1C1C1C;} .r2s{font-family:'Inter',sans-serif;font-size:10.5px;fill:#6B6B6B;} .r2m{font-family:'JetBrains Mono',monospace;font-size:10.5px;fill:#1C1C1C;} .r2l{stroke:#8A8F98;stroke-width:1.4;fill:none;} .r2h{font-family:'Inter',sans-serif;font-size:9.5px;font-weight:700;letter-spacing:.08em;} </style>
+<rect x="10" y="20" width="190" height="210" rx="12" fill="none" stroke="#C9CCD2" stroke-dasharray="5 4"/>
+<text x="24" y="40" class="r2h" fill="#6B6B6B">YOUR COMPUTER</text>
+<rect x="28" y="60" width="154" height="44" rx="8" class="r2b"/><text x="105" y="87" text-anchor="middle" class="r2m">curl localhost:8000</text>
+<text x="105" y="140" text-anchor="middle" class="r2s">-p 8000:5000 forwards</text>
+<text x="105" y="156" text-anchor="middle" class="r2s">the request into the</text>
+<text x="105" y="172" text-anchor="middle" class="r2s">container's network</text>
+<text x="105" y="188" text-anchor="middle" class="r2s">address, port 5000</text>
+<rect x="240" y="20" width="440" height="210" rx="12" fill="none" stroke="#C9CCD2" stroke-dasharray="5 4"/>
+<text x="254" y="40" class="r2h" fill="#6B6B6B">INSIDE THE CONTAINER</text>
+<rect x="270" y="56" width="390" height="70" rx="10" class="r2g"/>
+<text x="290" y="80" class="r2t">app listens on 0.0.0.0:5000</text>
+<text x="290" y="98" class="r2s">"accept connections on every network door"</text>
+<text x="640" y="88" text-anchor="end" class="r2h" fill="#1B6B5C">ANSWERS ✓</text>
+<text x="290" y="116" class="r2s">our app.py: host="0.0.0.0"</text>
+<rect x="270" y="142" width="390" height="70" rx="10" class="r2r"/>
+<text x="290" y="166" class="r2t">app listens on 127.0.0.1:5000</text>
+<text x="290" y="184" class="r2s">"only accept connections from inside this container"</text>
+<text x="640" y="174" text-anchor="end" class="r2h" fill="#B4483A">REFUSED ✗</text>
+<text x="290" y="202" class="r2s">curl: (56) Recv failure: Connection reset by peer</text>
+<path d="M184,82 C215,82 230,90 266,90" class="r2l" marker-end="url(#r2a)"/>
+<path d="M184,92 C225,120 230,170 266,176" class="r2l" stroke-dasharray="4 4" marker-end="url(#r2a)"/>
+<text x="345" y="258" text-anchor="middle" class="r2s">Inside a container, 127.0.0.1 means "this container only", not "your computer".</text>
+</svg><div class="cap"><span class="fig-no">Fig. 2</span> a server in a container must listen on 0.0.0.0 to accept requests forwarded from your computer</div></div>
+<p><mark class="hl">This is one of the most common "my container runs but I can't reach it" problems.</mark> The fix is what our <code>app.py</code> already does: <code>host="0.0.0.0"</code>. Remove the broken container (<code>-f</code> forces removal while it's running):</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker rm -f wrong-host</code></pre></div>
+<hr/>
+<h2 id="part-6" style="--acc:var(--orange)"><span class="h-icon"><svg class="icon"><use href="#icon-layers"></use></svg></span><span>Part 6: Look inside, change code, stop</span></h2>
+<h3 class="step-heading">Step 6.1 — who runs the API?</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker exec heart-api whoami
+docker exec heart-api ls -l /app /app/models</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>appuser
+/app:
+total 12
+-rw-r--r-- 1 root root 1880 Dec  9 12:34 app.py
+drwxr-xr-x 2 root root 4096 Dec  9 12:34 models
+-rw-r--r-- 1 root root   61 Dec  9 12:34 requirements-api.txt
 
-<div class="line-section">
-<h4>1. FROM python:3.11-slim</h4>
-<p><span class="plain">In plain words</span> "Start with a ready-made box that already has Python 3.11 installed on a minimal Linux system."</p>
-<p>We don't build from scratch. An official Python image is the foundation. <code>-slim</code> means a stripped-down version, Python without a lot of extra tools we don't need, which keeps the final image small (smaller means faster to build, push, and deploy).</p>
-<p><em>Analogy: instead of building a kitchen from raw materials, we rent an apartment that already has a stove and sink installed.</em></p>
-</div>
+/app/models:
+total 156
+-rw-r--r-- 1 root root 158921 Dec  9 12:34 model.pkl</code></pre></div>
+<p>The API runs as <code>appuser</code>, not <code>root</code>, thanks to the <code>USER</code> line. The files were copied in by <code>root</code> during the build, so they belong to <code>root</code>, but everyone may read them (the <code>r</code> in <code>-rw-r--r--</code>). <mark class="hl">So <code>appuser</code> can read the model and the code, but can't change them.</mark> That's exactly what we want.</p>
+<h3 class="step-heading">Step 6.2 — change the code, rebuild</h3>
+<p>Make a small change to <code>app.py</code>: improve the description of <code>health()</code>, changing its docstring to <code>"""Report that the API is running, and which model version is loaded."""</code>. Then rebuild:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker build -t heart-disease-api:v1 .</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>[+] Building 0.1s (12/12) FINISHED                                               docker:default
+ =&gt; [internal] load build definition from Dockerfile                                       0.0s
+ =&gt; =&gt; transferring dockerfile: 1.06kB                                                     0.0s
+ =&gt; [internal] load metadata for docker.io/library/python:3.13-slim                        0.0s
+ =&gt; [internal] load .dockerignore                                                          0.0s
+ =&gt; =&gt; transferring context: 121B                                                          0.0s
+ =&gt; [1/7] FROM docker.io/library/python:3.13-slim@sha256:dbcd75014bdf3141e0ddc280cce1c4c1  0.0s
+ =&gt; [internal] load build context                                                          0.0s
+ =&gt; =&gt; transferring context: 2.03kB                                                        0.0s
+ =&gt; CACHED [2/7] RUN useradd --create-home appuser                                         0.0s
+ =&gt; CACHED [3/7] WORKDIR /app                                                              0.0s
+ =&gt; CACHED [4/7] COPY requirements-api.txt .                                               0.0s
+ =&gt; CACHED [5/7] RUN pip install --no-cache-dir -r requirements-api.txt                    0.0s
+ =&gt; CACHED [6/7] COPY models/model.pkl models/model.pkl                                    0.0s
+ =&gt; [7/7] COPY app.py .                                                                    0.0s</code></pre></div>
+<p>A tenth of a second. Everything up to and including the model is <code>CACHED</code>; only <code>COPY app.py</code> ran again. That's the payoff of the order in our Dockerfile. Note that rebuilding doesn't change the container that's already running: <mark class="hl">a container keeps the image it was started from</mark>. To use the new image, you stop the old container and start a new one.</p>
+<h3 class="step-heading">Step 6.3 — stop and remove</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>time docker stop heart-api
+docker rm heart-api</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>heart-api
 
-<div class="line-section">
-<h4>2. ENV PYTHONUNBUFFERED / PYTHONDONTWRITEBYTECODE</h4>
-<p><span class="plain">In plain words</span> "Set two rules that make Python behave nicely inside a container."</p>
-<p><code>PYTHONUNBUFFERED=1</code> forces Python to print output immediately instead of holding it in a buffer. Skip it, and your <code>print()</code> statements might not show up until the program ends, which makes debugging inside Docker painful. <code>PYTHONDONTWRITEBYTECODE=1</code> stops Python from writing <code>.pyc</code> cache files we don't need in a container.</p>
-<p>The <code>\</code> at the end of the first line just means "continue on the next line," a way to set multiple variables in one instruction.</p>
-<p><em>Analogy: posting two house rules on the fridge that every program inside follows.</em></p>
-</div>
-
-<div class="line-section">
-<h4>3. WORKDIR /app</h4>
-<p><span class="plain">In plain words</span> "Make a folder called <code>/app</code> inside the container, and work inside it from now on."</p>
-<p>Everything after this runs inside <code>/app</code>. When we later copy <code>train.py</code>, it lands at <code>/app/train.py</code>. That keeps the project organized in one place instead of scattered around the container's filesystem.</p>
-<p><em>Analogy: saying "we're working in the kitchen now," once, so you don't repeat the location for every instruction.</em></p>
-</div>
-
-<div class="line-section">
-<h4>4. System dependencies</h4>
-<p><span class="plain">In plain words</span> "Install a Linux system library that scikit-learn needs, then clean up the leftover install files."</p>
-<p>Some ML libraries rely on system-level libraries that aren't part of Python itself. <code>libgomp1</code> is one, handling parallel processing, installed through the Linux package manager <code>apt-get</code>. Breaking it down: <code>apt-get update</code> refreshes the list of available packages; <code>apt-get install -y --no-install-recommends libgomp1</code> installs it, with <code>-y</code> auto-confirming and <code>--no-install-recommends</code> skipping optional extras; <code>rm -rf /var/lib/apt/lists/*</code> deletes the package list cache afterward to keep the image smaller. Chaining all three with <code>&amp;&amp;</code> keeps them in one layer.</p>
-<p><em>Analogy: a trip to the hardware store for one specific tool the recipe needs, then throwing away the shopping bags so the kitchen stays tidy.</em></p>
-</div>
-
-<div class="line-section">
-<h4>5. Install Python dependencies (the caching trick)</h4>
-<p><span class="plain">In plain words</span> "Copy just the requirements list, then install the packages it names."</p>
-<p><code>COPY requirements.txt .</code> copies only that one file into <code>/app</code>; <code>RUN pip install --no-cache-dir -r requirements.txt</code> installs everything it lists, with <code>--no-cache-dir</code> skipping pip's own download cache to keep the image smaller.</p>
-<p>Why requirements first, and not all the code at once? This is the single most important habit in the whole Dockerfile. Docker caches each step. Code changes constantly; the dependency list rarely does. Install dependencies first, and tweaking <code>app.py</code> later reuses the cached dependency layer, rebuilding in seconds. Copy everything up front instead, and every tiny code change forces a full dependency reinstall, taking minutes.</p>
-<p><em>Analogy: stock the pantry once, slowly, since it rarely changes. Then for each new dish you just grab fresh ingredients, fast. You don't restock the whole pantry to make a sandwich.</em></p>
-</div>
-
-<div class="line-section">
-<h4>6. Copy project files</h4>
-<p><span class="plain">In plain words</span> "Copy the dataset, the training script, and the API script into the container."</p>
-<p><code>COPY data/ ./data/</code> brings in the <code>data</code> folder (with <code>heart.csv</code>) at <code>/app/data/</code>; <code>COPY train.py .</code> and <code>COPY app.py .</code> bring in the two scripts. All of this happens after installing dependencies, for exactly the caching reason above.</p>
-<p><em>Analogy: the kitchen is set up and the pantry's stocked, so now bring in tonight's specific ingredients and the recipe card.</em></p>
-</div>
-
-<div class="line-section">
-<h4>7. RUN python train.py</h4>
-<p><span class="plain">In plain words</span> "Run the training script right now, while building the image, so the trained model gets baked in."</p>
-<p>This executes <code>train.py</code> during the build. It trains the Random Forest and saves <code>models/model.pkl</code> inside the image itself. Anyone who runs a container from this image gets a model that's already there, ready to serve predictions instantly, no training needed at runtime.</p>
-<blockquote><p><strong>Design note:</strong> training during the build works well for small, fast models like this one. For anything that takes hours to train, train separately, save the model (with DVC, as in Article 3), and <code>COPY</code> the pre-trained model in instead of training inside the build.</p></blockquote>
-<p><em>Analogy: pre-cooking the meal and sealing it into the kit, so the customer only has to reheat it.</em></p>
-</div>
-
-<div class="line-section">
-<h4>8. EXPOSE 5000</h4>
-<p><span class="plain">In plain words</span> "Announce that this container's app listens on port 5000."</p>
-<p>The Flask API runs on port 5000, set in <code>app.py</code>. <code>EXPOSE</code> documents that. It's informational only, though: it doesn't actually open the port to your laptop. <code>-p</code> at <code>docker run</code> time does that (Part 4).</p>
-<p><em>Analogy: a sign reading "service window at counter 5000." It tells people where to go, but you still need an actual door, the <code>-p</code> mapping, for anyone to get in.</em></p>
-</div>
-
-<div class="line-section">
-<h4>9. CMD ["python", "app.py"]</h4>
-<p><span class="plain">In plain words</span> "When someone starts a container from this image, run the API server automatically."</p>
-<p><code>CMD</code> is the default action. Starting the container launches <code>app.py</code>, which starts Flask and begins listening for prediction requests, the main job of this container.</p>
-<p><em>Analogy: the default action when the meal kit is opened, heat and serve, unless you override it.</em></p>
-</div>
-
-<hr>
-
-<h2><small>Part 4</small>Building and running the container</h2>
-
-<h3>Step 4.1 — build the image</h3>
-<p>From inside <code>heart_disease_docker/</code>:</p>
-<pre><code>docker build -t heart-disease-api:v1 .</code></pre>
-<p><code>docker build</code> is the build command; <code>-t heart-disease-api:v1</code> tags the image with a name and version; the trailing <code>.</code> is the build context, "find the Dockerfile here."</p>
-<p>Docker executes each instruction and shows its progress:</p>
-<pre class="output"><code>[+] Building 45.2s
- => [1/8] FROM python:3.11-slim
- => [2/8] WORKDIR /app
- => [3/8] RUN apt-get update && apt-get install...
- => [4/8] COPY requirements.txt .
- => [5/8] RUN pip install --no-cache-dir -r requirements.txt
- => [6/8] COPY data/ ./data/
- => [7/8] COPY train.py . && COPY app.py .
- => [8/8] RUN python train.py
-       Model trained. Test accuracy: 0.8525
-       Model saved to models/model.pkl
- => exporting to image
- => => naming to docker.io/library/heart-disease-api:v1</code></pre>
-<p>The training output shows up mid-build. The model is baked into the image at this point.<sup class="fn"><a href="#fn1">1</a></sup></p>
-
-<h3>Step 4.2 — verify the image exists</h3>
-<pre><code>docker images</code></pre>
-<pre class="output"><code>REPOSITORY           TAG    IMAGE ID       CREATED         SIZE
-heart-disease-api    v1     a3f5c2d8e1b9   2 minutes ago   450MB</code></pre>
-
-<h3>Step 4.3 — run the container</h3>
-<pre><code>docker run -d -p 8000:5000 --name heart-api heart-disease-api:v1</code></pre>
-<p><code>docker run</code> creates and starts a container; <code>-d</code> runs it detached, in the background; <code>-p 8000:5000</code> maps your laptop's port 8000 to the container's port 5000, the actual door that <code>EXPOSE</code> only advertised; <code>--name heart-api</code> gives it a friendly name; <code>heart-disease-api:v1</code> is the image to run.</p>
-
-<figure>
-<svg viewBox="0 0 640 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram of port mapping: the Flask app inside the container listens on port 5000, which is isolated from the laptop by default. The -p 8000:5000 flag builds a bridge, so requests to localhost:8000 on the laptop are forwarded to port 5000 inside the container.">
-  <style> .box{fill:#F5F5F3;stroke:#1C1C1C;stroke-width:1.1;} .boxd{fill:#E7F1EE;stroke:#1B6B5C;stroke-width:1.3;stroke-dasharray:5,4;} .lbl{font-family:'Inter',sans-serif;font-size:12.5px;font-weight:600;fill:#1C1C1C;} .sub{font-family:'JetBrains Mono',monospace;font-size:11px;fill:#6B6B6B;} .cmd{font-family:'JetBrains Mono',monospace;font-size:11px;fill:#1B6B5C;font-weight:600;} </style>
-  <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#1B6B5C"/></marker></defs>
-
-  <rect x="10" y="40" width="220" height="90" rx="8" class="box"/>
-  <text x="120" y="70" text-anchor="middle" class="lbl">Your laptop</text>
-  <text x="120" y="92" text-anchor="middle" class="sub">curl localhost:8000</text>
-  <text x="120" y="108" text-anchor="middle" class="sub">port 8000</text>
-
-  <rect x="330" y="40" width="290" height="90" rx="8" class="boxd"/>
-  <text x="475" y="65" text-anchor="middle" class="lbl">Container (isolated world)</text>
-  <rect x="350" y="80" width="250" height="34" rx="6" class="box" fill="#fff"/>
-  <text x="475" y="102" text-anchor="middle" class="sub">Flask app listening on port 5000</text>
-
-  <line x1="230" y1="85" x2="328" y2="85" stroke="#1B6B5C" stroke-width="1.8" marker-end="url(#ar)"/>
-  <text x="280" y="72" text-anchor="middle" class="cmd">-p 8000:5000</text>
-
-  <text x="320" y="165" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" fill="#6B6B6B">Without -p, port 5000 stays sealed inside the container, unreachable from the laptop</text>
-</svg>
-<figcaption>Fig. 1 — the -p flag is the actual door; EXPOSE was only ever the sign</figcaption>
-</figure>
-
-<blockquote><p>Your Flask app listens on port 5000 <em>inside</em> the container, which is isolated from your laptop. <code>-p 8000:5000</code> builds the bridge: requests to <code>localhost:8000</code> on your laptop get forwarded to port 5000 in the container. Map to any host port you like; <code>-p 9999:5000</code> would give you <code>localhost:9999</code> instead.</p></blockquote>
-
-<h3>Step 4.4 — confirm it's running</h3>
-<pre><code>docker ps</code></pre>
-<pre class="output"><code>CONTAINER ID   IMAGE                  STATUS         PORTS                    NAMES
-b1e2d4f6a8c0   heart-disease-api:v1   Up 10 seconds  0.0.0.0:8000->5000/tcp   heart-api</code></pre>
-
-<hr>
-
-<h2><small>Part 5</small>Testing the containerized API</h2>
-
-<h3>Step 5.1 — health check</h3>
-<pre><code>curl http://localhost:8000/health</code></pre>
-<pre class="output"><code>{"status": "healthy"}</code></pre>
-<p>The API is alive and responding from inside the container.</p>
-
-<h3>Step 5.2 — make a prediction</h3>
-<pre><code>curl -X POST http://localhost:8000/predict \
-  -H "Content-Type: application/json" \
-  -d '{
-    "age": 63, "sex": 1, "cp": 3, "trestbps": 145, "chol": 233,
-    "fbs": 1, "restecg": 0, "thalach": 150, "exang": 0,
-    "oldpeak": 2.3, "slope": 0, "ca": 0, "thal": 1
-  }'</code></pre>
-<p class="out-label">Response</p>
-<pre class="output"><code>{
-  "prediction": 1,
-  "probability": 0.78,
-  "interpretation": "Heart disease likely"
-}</code></pre>
-<p>The model is now running inside a Docker container, serving predictions over HTTP.<sup class="fn"><a href="#fn2">2</a></sup> Ship this image to any machine with Docker installed and it runs exactly the same way.</p>
-
-<hr>
-
-<h2><small>Part 6</small>Useful operations on a running container</h2>
-
-<h3>View logs</h3>
-<pre><code>docker logs heart-api
-<span class="c"># the Flask startup output, and any request logs</span></code></pre>
-
-<h3>Open a shell inside it, for debugging</h3>
-<pre><code>docker exec -it heart-api /bin/bash
-<span class="c"># now you're inside the container's Linux shell</span>
-<span class="c"># try: ls /app  → your files, including models/model.pkl</span>
-<span class="c"># type 'exit' to leave</span></code></pre>
-
-<h3>Stop and remove</h3>
-<pre><code>docker stop heart-api
-docker rm heart-api
-docker rmi heart-disease-api:v1   <span class="c"># the image too, if you want</span></code></pre>
-
-<hr>
-
-<h2><small>Part 7</small>Sharing your image</h2>
-<p>To let anyone else run your exact containerized model, push it to Docker Hub.</p>
-<pre><code><span class="c"># 1. log in</span>
-docker login
-
-<span class="c"># 2. tag with your Docker Hub username</span>
-docker tag heart-disease-api:v1 yourusername/heart-disease-api:v1
-
-<span class="c"># 3. push</span>
-docker push yourusername/heart-disease-api:v1</code></pre>
-<p>Now anyone, anywhere, can run your model with two commands:</p>
-<pre><code>docker pull yourusername/heart-disease-api:v1
-docker run -d -p 8000:5000 yourusername/heart-disease-api:v1</code></pre>
-<p>No "install Python," no "pip install," no "it works on my machine." It just runs. That's the entire point of Docker.</p>
-
-<hr>
-
-<h2><small>Part 8</small>Handling data and models with volumes</h2>
-<p>This project baked the model into the image. Sometimes you'd rather data or models lived <em>outside</em> the container, so they persist and can be swapped without a rebuild. That's what volumes are for.</p>
-
-<figure>
-<svg viewBox="0 0 640 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram contrasting two approaches: baking the model into the image at build time, versus mounting the models folder from the host machine as a volume, which lets the model be swapped without rebuilding the image.">
-  <style> .box{fill:#F5F5F3;stroke:#1C1C1C;stroke-width:1;} .boxd{fill:#E7F1EE;stroke:#1B6B5C;stroke-width:1;} .lbl{font-family:'Inter',sans-serif;font-size:12px;font-weight:600;fill:#1C1C1C;} .sub{font-family:'JetBrains Mono',monospace;font-size:10px;fill:#6B6B6B;} .hd{font-family:'Inter',sans-serif;font-size:13px;font-weight:700;} </style>
-  <defs><marker id="ar2" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#1B6B5C"/></marker></defs>
-
-  <text x="160" y="20" text-anchor="middle" class="hd">Baked in (this article)</text>
-  <rect x="30" y="35" width="260" height="60" rx="8" class="box"/>
-  <text x="160" y="60" text-anchor="middle" class="lbl">Image</text>
-  <text x="160" y="78" text-anchor="middle" class="sub">RUN python train.py — model.pkl inside</text>
-  <text x="160" y="115" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" fill="#6B6B6B">Change the model? Rebuild the whole image.</text>
-
-  <text x="480" y="20" text-anchor="middle" class="hd">Mounted volume</text>
-  <rect x="350" y="35" width="120" height="60" rx="8" class="box"/>
-  <text x="410" y="60" text-anchor="middle" class="lbl">Laptop</text>
-  <text x="410" y="78" text-anchor="middle" class="sub">./models/</text>
-
-  <line x1="470" y1="65" x2="518" y2="65" stroke="#1B6B5C" stroke-width="1.6" marker-end="url(#ar2)"/>
-  <text x="494" y="53" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="9.5" fill="#1B6B5C">-v</text>
-
-  <rect x="520" y="35" width="100" height="60" rx="8" class="boxd"/>
-  <text x="570" y="60" text-anchor="middle" class="lbl">Container</text>
-  <text x="570" y="78" text-anchor="middle" class="sub">/app/models</text>
-  <text x="480" y="115" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" fill="#6B6B6B">Change the model? Just swap the file on disk.</text>
-</svg>
-<figcaption>Fig. 2 — baking a model in is simple; a volume lets you swap it without a rebuild</figcaption>
-</figure>
-
-<p>To mount a local <code>models</code> folder into the container instead of baking the model in:</p>
-<pre><code>docker run -d -p 8000:5000 \
-  -v $(pwd)/models:/app/models \
-  --name heart-api \
-  heart-disease-api:v1</code></pre>
-<p><code>-v $(pwd)/models:/app/models</code> connects your laptop's <code>models</code> folder to <code>/app/models</code> inside the container. Update the model file on your laptop, and the container sees the new version, no rebuild needed.</p>
-<p><em>Analogy: instead of sealing the food inside the kit, you give the container access to your fridge, the volume, so it uses whatever's currently in there.</em></p>
-<p>This connects directly to Article 3: version your data and models with DVC, <code>dvc pull</code> them onto the host, then mount them into the container as a volume. Git versions code, DVC versions data and models, Docker packages the runtime, and together they make a complete, reproducible ML workflow.</p>
-
-<hr>
-
-<h2>Summary</h2>
-<p>You've containerized a real ML project from scratch: built a working training script and prediction API, wrote a complete Dockerfile and understood every line of it, learned the layer-caching habit that matters most (requirements before code), built an image, ran a container, and mapped ports correctly, tested a live prediction API running inside Docker, and saw how to share images through Docker Hub and how volumes connect Docker back to Git and DVC for a full workflow.</p>
-
+real	0m0.144s
+user	0m0.010s
+sys	0m0.009s
+heart-api</code></pre></div>
+<p>It stopped in about a tenth of a second, thanks to <code>--init</code>. Without it, Docker would have waited 10 seconds, as you saw in Article 4.</p>
+<hr/>
+<h2 id="part-7" style="--acc:var(--sky)"><span class="h-icon"><svg class="icon"><use href="#icon-play"></use></svg></span><span>Part 7: Try another model without rebuilding</span></h2>
+<p>Our image has the <code>v1.0</code> model baked in. That's what you want for a release: one image, one exact model. But while you experiment, rebuilding the image for every model is slow. Since <code>app.py</code> reads the model from <code>/app/models/model.pkl</code>, we can instead put a different model file there with a bind mount (Article 4, Part 10).</p>
+<h3 class="step-heading">Step 7.1 — fetch the model from main, without switching branches</h3>
+<p>Remember the newer model on <code>main</code>, trained on 597 patients? We'd like to try it, but without leaving our branch. DVC has a command for exactly this: <code>dvc get</code> <mark class="hl">downloads one DVC-tracked file from any Git revision</mark> (a branch, tag or commit), without changing your workspace.</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>dvc get . models/model.pkl --rev main -o ../model-main/model.pkl
+ls -l ../model-main</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>total 160
+-rw-r--r-- 1 root root 160521 Dec  9 18:05 model.pkl</code></pre></div>
+<ul>
+<li><code>.</code> means "from this repository". (It could also be a GitHub address.)</li>
+<li><code>models/model.pkl</code> is the file we want.</li>
+<li><code>--rev main</code> picks the revision: the latest commit on <code>main</code>.</li>
+<li><code>-o ../model-main/model.pkl</code> saves it in a folder next to the project, outside it, so it doesn't get mixed up with our files.</li>
+</ul>
+<p><code>dvc get</code> prints nothing when it works. The new file is a slightly different size: a different model.</p>
+<h3 class="step-heading">Step 7.2 — run the same image with that model</h3>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker run -d --init -p 8000:5000 -v "$(pwd)/../model-main":/app/models:ro -e MODEL_VERSION=main --name heart-api-main heart-disease-api:v1</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>7a7aed72181a5c7639d02a7b5a8f444170fabc9e6e289723e2d819b7950bd4dd</code></pre></div>
+<ul>
+<li><code>-v "$(pwd)/../model-main":/app/models</code> makes our <code>model-main</code> folder appear at <code>/app/models</code> inside the container. A mount <em>covers</em> whatever was at that path in the image, so the baked-in <code>v1.0</code> model is hidden for this container, not deleted.</li>
+<li><code>:ro</code> at the end makes the mount <strong>read-only</strong>: the container can read the model but never change or delete it.</li>
+<li><code>-e MODEL_VERSION=main</code> overrides the <code>ENV</code> value from the Dockerfile, so <code>/health</code> tells the truth about which model is loaded.</li>
+</ul>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>curl -s http://localhost:8000/health
+curl -s -X POST http://localhost:8000/predict -H 'Content-Type: application/json' -d @examples/patient2.json</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>{"model_version":"main","status":"ok"}
+{"model_version":"main","prediction":1,"probability_of_disease":0.858}</code></pre></div>
+<p>Same image, different model: patient 2 now gets 85.8% instead of 83.1%. <mark class="hl">Not a single line of the image changed.</mark> Remove this container when you're done:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker rm -f heart-api-main</code></pre></div>
+<div class="svg-diagram"><svg viewBox="0 0 690 230" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Two ways to give the container a model. Baked in: the model is copied into the image at build time, so image and model always travel together. Mounted: the model sits in a folder on your computer and appears inside the container through -v, so you can swap it without rebuilding.">
+<style> .r3o{fill:#FAF3E8;stroke:#9A6B2E;stroke-width:1.2;} .r3g{fill:#E7F1EE;stroke:#1B6B5C;stroke-width:1.2;} .r3b{fill:#F5F5F3;stroke:#1C1C1C;stroke-width:1.2;} .r3t{font-family:'Inter',sans-serif;font-size:12.5px;font-weight:700;fill:#1C1C1C;} .r3s{font-family:'Inter',sans-serif;font-size:10.5px;fill:#6B6B6B;} .r3m{font-family:'JetBrains Mono',monospace;font-size:10px;fill:#1C1C1C;} .r3h{font-family:'Inter',sans-serif;font-size:12px;font-weight:700;letter-spacing:.05em;} .r3l{stroke:#8A8F98;stroke-width:1.4;fill:none;} </style>
+<text x="170" y="22" text-anchor="middle" class="r3h" fill="#9A6B2E">BAKED IN (Parts 3 to 6)</text>
+<rect x="40" y="36" width="260" height="110" rx="10" class="r3o"/>
+<text x="170" y="58" text-anchor="middle" class="r3t">Image</text>
+<rect x="70" y="70" width="200" height="30" rx="6" class="r3b"/><text x="170" y="89" text-anchor="middle" class="r3m">app.py + packages</text>
+<rect x="70" y="106" width="200" height="30" rx="6" class="r3g"/><text x="170" y="125" text-anchor="middle" class="r3m">models/model.pkl (v1.0)</text>
+<text x="170" y="172" text-anchor="middle" class="r3s">one image = one exact model</text>
+<text x="170" y="188" text-anchor="middle" class="r3s">new model = rebuild the image</text>
+<text x="520" y="22" text-anchor="middle" class="r3h" fill="#1B6B5C">MOUNTED (Part 7)</text>
+<rect x="390" y="36" width="260" height="70" rx="10" class="r3o"/>
+<text x="520" y="58" text-anchor="middle" class="r3t">Container (same image)</text>
+<rect x="420" y="70" width="200" height="28" rx="6" class="r3b"/><text x="520" y="88" text-anchor="middle" class="r3m">/app/models  ←  -v …:ro</text>
+<path d="M520,150 L520,102" class="r3l" stroke-dasharray="4 4"/>
+<rect x="420" y="150" width="200" height="34" rx="6" class="r3g"/><text x="520" y="171" text-anchor="middle" class="r3m">../model-main/model.pkl</text>
+<text x="520" y="202" text-anchor="middle" class="r3s">a folder on your computer:</text>
+<text x="520" y="218" text-anchor="middle" class="r3s">swap the file, restart, no rebuild</text>
+</svg><div class="cap"><span class="fig-no">Fig. 3</span> bake the model in for releases; mount it while experimenting</div></div>
+<div class="table-wrap">
 <table>
-<thead><tr><th>Tool</th><th>What it versions or does</th></tr></thead>
+<thead><tr><th></th><th>Model baked into the image</th><th>Model mounted from outside</th></tr></thead>
 <tbody>
-<tr><td>Git</td><td>Your code</td></tr>
-<tr><td>GitHub</td><td>Cloud collaboration and sharing of code</td></tr>
-<tr><td>DVC</td><td>Your data and models</td></tr>
-<tr><td>Docker</td><td>Your entire runtime environment</td></tr>
+<tr><td>Change the model</td><td>Rebuild the image</td><td>Replace the file, restart the container</td></tr>
+<tr><td>What "v1 of the image" means</td><td>Exactly one code version and one model</td><td>Depends on what was mounted</td></tr>
+<tr><td>Best for</td><td>Releases you share and deploy</td><td>Trying models while you develop</td></tr>
 </tbody>
 </table>
-
-<p>Together, these guarantee your ML project runs identically everywhere, that every experiment is reproducible, and that you can hand your work to anyone, a teammate, a server, or your future self, and it will just work.</p>
-
-<p>Worth exploring from here: Docker Compose, for running your model API alongside a database or frontend with one command; multi-stage builds, for shrinking production images further by separating build and runtime stages; GPU containers, using CUDA base images for deep learning; Kubernetes, for orchestrating and scaling many containers across a cluster; and CI/CD, for building and deploying your Docker image automatically on every push, which is exactly where this series goes next.</p>
-
-<p>You've gone from raw code to a fully versioned, reproducible, containerized ML service. That's the foundation real-world MLOps is built on.</p>
-
 </div>
-</article>
+<p>One caution: <mark class="hl">a mounted model must still match the code</mark>. Here both models use the same 13 columns. A model trained on different columns would load fine and then fail, or worse, give wrong answers.</p>
+<hr/>
+<h2 id="part-8" style="--acc:var(--violet)"><span class="h-icon"><svg class="icon"><use href="#icon-branch"></use></svg></span><span>Part 8: Version the Docker files with Git</span></h2>
+<p><mark class="hl">A Dockerfile is code: it describes the environment exactly.</mark> So it belongs in Git, like everything else.</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git status</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>On branch docker-api
+Untracked files:
+  (use "git add &lt;file&gt;..." to include in what will be committed)
+	.dockerignore
+	Dockerfile
+	app.py
+	examples/
+	requirements-api.txt
 
-<footer>
-<p id="fn1">1. The Python code in this article (<code>train.py</code>, <code>app.py</code>) was run directly and verified working end to end, including confirming the Flask API's exact JSON response shape and that the feature order in <code>app.py</code> matches what the model was actually trained on. The specific accuracy (0.8525) and image size (450MB) shown depend on the real heart disease dataset and an actual Docker build, neither reproducible in this environment, so they're illustrative rather than independently verified numbers.</p>
-<p id="fn2">2. This build output uses BuildKit's standard progress format, the default in Docker Engine since version 23.0.</p>
-<p>MLOps for ML practitioners &middot; Article 5 of the series</p>
+nothing added to commit but untracked files present (use "git add" to track)</code></pre></div>
+<p>Five new items, and nothing else changed: the model and data are still DVC's business, and <code>.dvc</code> files didn't change, because we serve the <code>v1.0</code> model as it was.</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git add app.py requirements-api.txt Dockerfile .dockerignore examples
+git commit -m "Serve the v1.0 model with a Flask API in Docker"
+git push -u origin docker-api</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>[docker-api 4760bca] Serve the v1.0 model with a Flask API in Docker
+ 7 files changed, 99 insertions(+)
+ create mode 100644 .dockerignore
+ create mode 100644 Dockerfile
+ create mode 100644 app.py
+ create mode 100644 examples/incomplete.json
+ create mode 100644 examples/patient1.json
+ create mode 100644 examples/patient2.json
+ create mode 100644 requirements-api.txt
+To github.com:your-username/heart-disease-dvc.git
+ * [new branch]      docker-api -&gt; docker-api
+branch 'docker-api' set up to track 'origin/docker-api'.</code></pre></div>
+<p><code>-u origin docker-api</code> pushes the new branch to GitHub and links them (Article 1). Our history now reads:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>git log --oneline -4</code></pre></div>
+<div class="output-card" data-label="What you will see"><pre><code>4760bca Serve the v1.0 model with a Flask API in Docker
+6774579 Use max_depth=3: test accuracy 0.8852 -&gt; 0.918
+b485f1a Add DVC pipeline: preprocess, train, evaluate
+312f2c3 Add a DVC remote for the data</code></pre></div>
+<p>Our commit sits right on top of the <code>v1.0</code> release commit. <mark class="hl">Anyone can now rebuild the exact same service</mark>: clone the repository, <code>git switch docker-api</code>, <code>dvc pull</code> for the model, and <code>docker build</code>.</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Tool</th><th>What it versions or does in this project</th></tr></thead>
+<tbody>
+<tr><td>Git + GitHub</td><td>The code: training scripts, <code>app.py</code>, <code>Dockerfile</code>, settings, pointer files</td></tr>
+<tr><td>DVC</td><td>The data and the trained models, linked to Git commits by their hashes</td></tr>
+<tr><td>Docker</td><td>The environment: Python, packages, system files, and how to start the service</td></tr>
+</tbody>
+</table>
+</div>
+<hr/>
+<h2 id="part-9" style="--acc:var(--pink)"><span class="h-icon"><svg class="icon"><use href="#icon-cloud"></use></svg></span><span>Part 9: Sharing the image</span></h2>
+<p>To let others run your service without building it, push the image to a registry, exactly as in Article 4, Part 12. Use a tag that says which model is inside:</p>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>docker login
+docker tag heart-disease-api:v1 &lt;your-username&gt;/heart-disease-api:v1.0
+docker push &lt;your-username&gt;/heart-disease-api:v1.0
+
+<span class="c"># on any other computer with Docker:</span>
+docker run -d --init -p 8000:5000 &lt;your-username&gt;/heart-disease-api:v1.0</code></pre></div>
+<p>(These weren't run for this article, because Docker Hub couldn't be reached.) Remember that the image contains the model. Public images on Docker Hub can be downloaded by anyone. <mark class="hl">For a model trained on private or company data, use a private repository.</mark></p>
+<hr/>
+<h2 id="next" style="--acc:var(--mint)"><span class="h-icon"><svg class="icon"><use href="#icon-layers"></use></svg></span><span>Where this goes next</span></h2>
+<p>You've built a real, working model service. A few things you'd add before putting it in front of real users, and where this series covers them:</p>
+<ul>
+<li><strong>A production web server.</strong> Replace Flask's development server with Gunicorn: <a href="Article_6_Flask_for_ML_Deployment.html">Article 6</a>.</li>
+<li><strong>Automatic input checking.</strong> Check types and ranges of every value, not just that they exist: FastAPI and Pydantic, <a href="Article_7_FastAPI_Pydantic_for_ML_Deployment.html">Article 7</a>.</li>
+<li><strong>Preprocessing saved with the model,</strong> so the API can handle what training handled: Article 7.5.</li>
+<li><strong>Tracking experiments and models</strong> beyond DVC: MLflow, Articles 8 and 9.</li>
+<li><strong>Building and testing the image automatically</strong> every time you push: GitHub Actions, Article 11.</li>
+</ul>
+<h2 id="cheat" style="--acc:var(--orange)"><span class="h-icon"><svg class="icon"><use href="#icon-terminal"></use></svg></span><span>Commands from this article</span></h2>
+<div class="code-card"><div class="code-head"><div class="dots"><span></span><span></span><span></span></div><span class="lang">terminal</span><button class="copy-btn" type="button"><svg class="icon"><use href="#icon-copy-btn"></use></svg>Copy</button></div><pre><code>PROJECT
+──────────────────────────────────────────────────────────────
+git switch -c &lt;branch&gt; &lt;tag&gt;          New branch starting from a release
+dvc checkout                          Make data + models match the code
+dvc get . &lt;file&gt; --rev &lt;rev&gt; -o &lt;out&gt;  Fetch one tracked file from any revision
+
+BUILD AND RUN
+──────────────────────────────────────────────────────────────
+docker build -t heart-disease-api:v1 .
+docker run -d --init -p 8000:5000 --name heart-api heart-disease-api:v1
+docker ps                             STATUS shows (healthy) / (unhealthy)
+docker logs heart-api                 Start-up messages and requests
+docker exec heart-api whoami          Run a command inside
+docker stop heart-api &amp;&amp; docker rm heart-api
+
+TALK TO THE API
+──────────────────────────────────────────────────────────────
+curl -s http://localhost:8000/health
+curl -s -X POST http://localhost:8000/predict \
+     -H 'Content-Type: application/json' -d @examples/patient1.json
+curl -s -i ...                        Also show status code and headers
+
+SWAP THE MODEL (no rebuild)
+──────────────────────────────────────────────────────────────
+docker run ... -v "$(pwd)/../model-main":/app/models:ro -e MODEL_VERSION=main ...</code></pre></div>
+<hr/>
+<h2 id="summary" style="--acc:var(--sky)"><span class="h-icon"><svg class="icon"><use href="#icon-check"></use></svg></span><span>Summary</span></h2>
+<ol>
+<li><strong>Train with Git + DVC, serve with Docker.</strong> We copied the versioned <code>v1.0</code> model into the image instead of training inside the build.</li>
+<li><strong>Start from the release:</strong> <code>git switch -c docker-api v1.0</code>, then <code>dvc checkout</code>, so the model on disk is the one you mean to ship.</li>
+<li><strong>A small Flask API</strong> loads the model once, answers <code>GET /health</code> and <code>POST /predict</code>, and returns a clear <code>400</code> error for incomplete input. Test it without Docker first.</li>
+<li><strong>The Dockerfile:</strong> same Python and scikit-learn versions as training; packages before model, model before code; a non-root <code>USER</code>; <code>EXPOSE</code>; and a <code>HEALTHCHECK</code> that turns <code>docker ps</code> into <code>(healthy)</code>.</li>
+<li><strong>Listen on 0.0.0.0.</strong> A server listening on <code>127.0.0.1</code> inside a container can't be reached from your computer.</li>
+<li><strong>Swap models without rebuilding</strong> with <code>dvc get</code> and a read-only bind mount, but release images with the model baked in.</li>
+<li><strong>Commit the Docker files.</strong> Code, data, model and environment are now all versioned, and the service can be rebuilt exactly by anyone.</li>
+</ol>
+<p>Our API worked, but we used Flask without really explaining it, and Flask itself warned us that its server isn't for production. <a href="Article_6_Flask_for_ML_Deployment.html">Article 6</a> slows down and explains Flask properly: requests and responses, routes, JSON in and out, testing, and running it with Gunicorn.</p>
+
+    <div class="article-end"><p><strong>You've finished Article 5.</strong> Next up: <a href="Article_6_Flask_for_ML_Deployment.html">Article 6, Flask for ML deployment</a>. It picks up exactly where this one stops.</p></div>
+    <div class="notes"><h3>Notes</h3><p id="fn1">1. Docker documentation, Dockerfile reference, <code>HEALTHCHECK</code>: by default a check runs every 30 seconds, may take up to 30 seconds, and the container becomes <code>unhealthy</code> after 3 failed checks in a row. We shortened the interval to 10 seconds and the timeout to 3 seconds.</p>
+<p id="fn2">2. scikit-learn documentation, "Model persistence": models saved with pickle or joblib should be loaded with the same scikit-learn version they were saved with; other versions are not supported, and scikit-learn warns about the mismatch when loading.</p>
+<p id="fn3">3. The two example patients are the first two rows of the UCI Cleveland data (see Article 3), with diagnoses 0 and 2; Article 3's code turns 2 into 1 ("disease"). With Article 3's split (test_size 0.2, random_state 42, stratified), both rows are in the 242-patient training set.</p>
+<p id="fn4">4. Package versions: Flask 3.1.3 was the newest release when this was written; scikit-learn, pandas and joblib are pinned to the same versions as Article 3.</p>
+<p id="fn5">5. All outputs come from running these commands with Docker 29.9.3, Git 2.43, DVC 3.67.1 and Python 3.13 on Linux. As in Article 4, the computer used could not reach Docker Hub, so <code>python:3.13-slim</code> was a local stand-in (a minimal Linux with Python 3.13.18 and pip in <code>/usr/local</code>). The builds, containers, health checks, logs and mounts shown are real Docker behaviour; image sizes and first-download lines will differ for you. GitHub was simulated with a local remote, and the Docker Hub commands in Part 9 were not run.</p></div>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="f-left">MLOps for ML practitioners &middot; Article 5 of the series</div>
+  <div class="f-right"><a href="#top">Back to top ↑</a></div>
 </footer>
-
+<script>
+(function(){
+  document.querySelectorAll('.code-card').forEach(function(c){
+    var b=c.querySelector('.copy-btn'),e=c.querySelector('code');
+    if(!b||!e)return;
+    b.addEventListener('click',function(){
+      var tx=e.innerText,
+          done=function(){var o=b.innerHTML;b.innerHTML='<svg class="icon"><use href="#icon-tick"></use></svg> Copied';setTimeout(function(){b.innerHTML=o;},1600);};
+      if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(tx).then(done,done);}
+      else{var ta=document.createElement('textarea');ta.value=tx;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(x){}document.body.removeChild(ta);done();}
+    });
+  });
+})();
+</script>
 </body>
 </html>
